@@ -1,0 +1,249 @@
+import Foundation
+import simd
+
+/// Fisika satu tangki: isi yang bergerak halus, permukaan yang merambat, gelembung, dan percikan.
+/// Satuan panjang adalah titik layar, y dihitung dari dasar tangki ke atas.
+struct FluidSimulation {
+    static let columns = 40
+
+    /// Nilai yang menuju targetnya seperti pegas teredam: tanpa sentakan di awal maupun akhir.
+    struct Spring {
+        var value: Float
+        var velocity: Float = 0
+        mutating func step(to target: Float, stiffness: Float, _ dt: Float) {
+            let decay = exp(-stiffness * dt), offset = value - target
+            let drive = (velocity + stiffness * offset) * dt
+            value = target + (offset + drive) * decay
+            velocity = (velocity - stiffness * drive) * decay
+        }
+    }
+
+    struct Layer {
+        var id: String
+        var kind: TankLayer.Kind
+        var fraction = Spring(value: 0)
+        var activity = Spring(value: 0)
+        var focus = Spring(value: 0)
+        /// Batas bawah dan atas dalam titik, dihitung ulang tiap frame.
+        var bottom: Float = 0
+        var top: Float = 0
+        var spawn: Float = 0
+    }
+
+    struct Particle {
+        enum Kind { case bubble, pop, drop }
+        var kind: Kind
+        var layer: String
+        var x, y, radius: Float
+        var velocity = SIMD2<Float>()
+        var age: Float = 0
+        var phase: Float = .random(in: 0...6.28)
+    }
+
+    /// false untuk swap: airnya masuk lewat pipa samping, bukan jatuh dari atas.
+    var hasNozzle = true
+    /// Swap berubah pelan, jadi alirannya diperkuat supaya terlihat.
+    var gain: Float = 1
+
+    /// Dari permukaan ke dasar, sama seperti `Tank.layers`.
+    private(set) var layers: [Layer] = []
+    private(set) var particles: [Particle] = []
+    /// Simpangan permukaan terhadap level sebenarnya; rata-ratanya selalu nol.
+    private(set) var heights = [Float](repeating: 0, count: columns)
+    /// 0...1: seberapa deras pipa masuk dan pipa buang.
+    private(set) var inflow: Float = 0
+    private(set) var outflow: Float = 0
+    private var speeds = [Float](repeating: 0, count: columns)
+    private var width: Float = 1
+    private var isFirst = true
+
+    var level: Float { layers.first?.top ?? 0 }
+
+    mutating func step(_ tank: Tank, focus: String?, size: CGSize, still: Bool, _ dt: Float) {
+        width = Float(size.width)
+        let height = Float(size.height)
+        let oldFill = layers.reduce(0) { $0 + $1.fraction.value }
+        moveLayers(tank, focus, height, still, dt)
+        guard !still else {
+            (particles, inflow, outflow) = ([], 0, 0)
+            for index in heights.indices { (heights[index], speeds[index]) = (0, 0) }
+            return
+        }
+
+        // Kecepatan isi per detik menentukan pipa mana yang mengalir. Perubahan sangat kecil diabaikan.
+        let rate = dt > 0 ? (layers.reduce(0) { $0 + $1.fraction.value } - oldFill) / dt : 0
+        // Naik 1% per detik hanya menetes; 15% per detik mengucur penuh.
+        func flow(_ value: Float) -> Float { pow(simd_smoothstep(0.004, 0.15, value * gain), 0.6) }
+        func ease(_ now: Float, _ goal: Float) -> Float { now + (goal - now) * (1 - exp(-dt * (goal > now ? 7 : 1.8))) }
+        // Saat app baru dibuka tangki terisi dari nol; itu bukan kenaikan beban.
+        inflow = ease(inflow, isFirst ? 0 : flow(rate))
+        outflow = ease(outflow, isFirst ? 0 : flow(-rate))
+        if isFirst, !tank.layers.isEmpty, abs(rate) < 0.002, oldFill > 0.001 { isFirst = false }
+
+        ripple(dt)
+        spawn(dt)
+        moveParticles(dt)
+    }
+
+    func height(at x: Float) -> Float {
+        let u = min(max(x / width, 0), 1) * Float(Self.columns - 1)
+        let index = min(Int(u), Self.columns - 2)
+        return simd_mix(heights[index], heights[index + 1], u - Float(index))
+    }
+
+    /// Gelombang makin lemah di kedalaman, jadi lapisan bawah hanya bergoyang sedikit.
+    func sway(x: Float, y: Float) -> Float { height(at: x) * exp(-max(level - y, 0) / 55) }
+
+    // MARK: - Langkah simulasi
+
+    private mutating func moveLayers(_ tank: Tank, _ focus: String?, _ height: Float, _ still: Bool, _ dt: Float) {
+        let old = Dictionary(layers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var next = tank.layers.map { target in
+            var layer = old[target.id] ?? Layer(id: target.id, kind: target.kind)
+            layer.kind = target.kind
+            if still {
+                layer.fraction = Spring(value: Float(target.fraction))
+                layer.focus = Spring(value: target.id == focus ? 1 : 0)
+            } else {
+                layer.fraction.step(to: Float(target.fraction), stiffness: 3.2, dt)
+                layer.activity.step(to: Float(target.activity), stiffness: 3, dt)
+                layer.focus.step(to: target.id == focus ? 1 : 0, stiffness: 9, dt)
+            }
+            return layer
+        }
+        // Lapisan yang hilang menyusut dulu, tidak lenyap mendadak.
+        let current = Set(tank.layers.map(\.id))
+        for var layer in layers where !current.contains(layer.id) && layer.fraction.value > 0.001 && next.count < 12 {
+            layer.fraction.step(to: 0, stiffness: 5, dt)
+            layer.activity.step(to: 0, stiffness: 5, dt)
+            layer.focus.step(to: 0, stiffness: 9, dt)
+            next.insert(layer, at: max(next.count - 2, 0))
+        }
+        var top: Float = 0
+        for index in next.indices.reversed() {
+            next[index].bottom = top
+            top += max(next[index].fraction.value, 0) * height
+            next[index].top = top
+        }
+        layers = next
+    }
+
+    /// Persamaan gelombang satu dimensi pada permukaan air.
+    private mutating func ripple(_ dt: Float) {
+        let count = Self.columns, center = Float(count - 1) / 2
+        let steps = max(Int((dt * 100).rounded(.up)), 1), h = dt / Float(steps)
+        let push = hasNozzle ? inflow * 260 : 0, pull = hasNozzle ? outflow * 120 : 0
+        let limit = min(level * 0.5, 11)
+        heights.withUnsafeMutableBufferPointer { y in
+            speeds.withUnsafeMutableBufferPointer { v in
+                for _ in 0..<steps {
+                    let jitter = Float.random(in: 0.4...1.6)
+                    for i in 0..<count {
+                        let left = y[max(i - 1, 0)], right = y[min(i + 1, count - 1)]
+                        var force = 2200 * (left + right - 2 * y[i]) - 14 * y[i] - 2.4 * v[i]
+                        if push + pull > 1 {
+                            let d = (Float(i) - center) / 2.6
+                            force -= (push * jitter + pull) * exp(-d * d)
+                        }
+                        v[i] += force * h
+                    }
+                    var mean: Float = 0
+                    for i in 0..<count { y[i] += v[i] * h; mean += y[i] }
+                    mean /= Float(count)
+                    for i in 0..<count { y[i] = min(max(y[i] - mean, -limit), limit) }
+                }
+            }
+        }
+    }
+
+    private mutating func disturb(at x: Float, _ amount: Float) {
+        let index = min(max(Int(x / width * Float(Self.columns - 1)), 1), Self.columns - 2)
+        speeds[index] += amount
+        speeds[index - 1] += amount * 0.5
+        speeds[index + 1] += amount * 0.5
+    }
+
+    private mutating func spawn(_ dt: Float) {
+        for index in layers.indices {
+            let layer = layers[index], thickness = layer.top - layer.bottom, activity = layer.activity.value
+            guard thickness > 5, activity > 0.03, particles.count < 110 else { continue }
+            layers[index].spawn += pow(activity, 1.2) * thickness * width / 900 * dt
+            while layers[index].spawn > 1, particles.count < 110 {
+                layers[index].spawn -= 1
+                // Kebanyakan kecil, sesekali besar, seperti air mendidih.
+                let size = 1.3 + 5.2 * pow(Float.random(in: 0...1), 2.1)
+                let radius = min(size, thickness * 0.3)
+                let start = Float.random(in: 0...1) < 0.65 ? 0 : Float.random(in: 0...0.6)
+                particles.append(Particle(kind: .bubble, layer: layer.id,
+                                          x: .random(in: radius + 3...max(width - radius - 3, radius + 4)),
+                                          y: layer.bottom + radius + start * thickness, radius: radius))
+            }
+        }
+        // Percikan di titik jatuhnya air.
+        if hasNozzle, inflow > 0.2, Float.random(in: 0...1) < inflow * 26 * dt, particles.count < 120 {
+            var drop = Particle(kind: .drop, layer: "", x: width / 2 + .random(in: -5...5), y: level + 2,
+                                radius: .random(in: 0.9...2.1))
+            drop.velocity = SIMD2(.random(in: -55...55), .random(in: 60...150) * (0.5 + inflow / 2))
+            particles.append(drop)
+        }
+    }
+
+    private mutating func moveParticles(_ dt: Float) {
+        var bounds: [String: (bottom: Float, top: Float)] = [:]
+        for layer in layers { bounds[layer.id] = (layer.bottom, layer.top) }
+        let surface = level
+        var hits: [(Float, Float)] = []
+        for index in particles.indices {
+            var p = particles[index]
+            p.age += dt
+            switch p.kind {
+            case .bubble:
+                guard let layer = bounds[p.layer] else { p.age = 99; break }
+                // Gelembung besar naik lebih cepat dan berkelok lebih lebar.
+                let rise = 15 + 21 * p.radius.squareRoot()
+                p.velocity.y += (rise - p.velocity.y) * (1 - exp(-dt * 3.5))
+                let wobble = cos(p.age * (5.2 - p.radius * 0.35) + p.phase) * (3 + p.radius * 1.9)
+                let suction = (width / 2 - p.x) * outflow * 0.5
+                p.x += (wobble + suction) * dt
+                p.y += p.velocity.y * dt
+                p.x = min(max(p.x, p.radius + 1), width - p.radius - 1)
+                if p.y + p.radius * 0.6 >= layer.top {
+                    if layer.top >= surface - 0.5 {
+                        p.kind = .pop
+                        p.age = 0
+                        p.y = surface
+                        hits.append((p.x, p.radius * 5))
+                    } else { p.age = 99 }
+                }
+            case .pop:
+                p.y = surface
+                if p.age > 0.22 { p.age = 99 }
+            case .drop:
+                p.velocity.y -= 420 * dt
+                p.x += p.velocity.x * dt
+                p.y += p.velocity.y * dt
+                if p.x < 3 || p.x > width - 3 { p.velocity.x *= -0.4; p.x = min(max(p.x, 3), width - 3) }
+                if p.y < surface, p.velocity.y < 0 { hits.append((p.x, -p.radius * 9)); p.age = 99 }
+            }
+            particles[index] = p
+        }
+        particles.removeAll { $0.age >= 99 }
+        for (x, amount) in hits { disturb(at: x, amount) }
+    }
+
+    /// Transparansi dan radius untuk digambar: lahir kecil, memudar di batas lapisan.
+    func appearance(of p: Particle) -> (radius: Float, alpha: Float) {
+        switch p.kind {
+        case .bubble:
+            let birth = simd_smoothstep(0, 0.55, p.age)
+            let top = layers.first { $0.id == p.layer }?.top ?? 0
+            let atSurface = top >= level - 0.5
+            return (p.radius * (0.25 + 0.75 * birth), birth * (atSurface ? 1 : simd_smoothstep(0, p.radius * 2.2, top - p.y)))
+        case .pop:
+            let t = p.age / 0.22
+            return (p.radius * (1 + 0.7 * t), (1 - t) * (1 - t))
+        case .drop:
+            return (p.radius, 1)
+        }
+    }
+}

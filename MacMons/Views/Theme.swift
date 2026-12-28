@@ -1,0 +1,63 @@
+import SwiftUI
+
+/// Semua warna app, sepasang untuk mode terang dan gelap.
+/// Biru, jingga, dan toska sudah diuji tetap bisa dibedakan oleh penderita buta warna.
+enum Theme {
+    struct Pair {
+        var light: UInt32, dark: UInt32
+
+        var color: Color {
+            Color(nsColor: NSColor(name: nil) { appearance in
+                let hex = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? self.dark : self.light
+                let rgb = Self.components(hex)
+                return NSColor(srgbRed: CGFloat(rgb.x), green: CGFloat(rgb.y), blue: CGFloat(rgb.z), alpha: 1)
+            })
+        }
+        func vector(dark isDark: Bool) -> SIMD4<Float> { SIMD4(Self.components(isDark ? dark : light), 1) }
+
+        private static func components(_ hex: UInt32) -> SIMD3<Float> {
+            SIMD3(Float(hex >> 16 & 0xFF), Float(hex >> 8 & 0xFF), Float(hex & 0xFF)) / 255
+        }
+    }
+
+    static let surface = Pair(light: 0xEDF1F5, dark: 0x141A22)
+    static let glass = Pair(light: 0xDCE3EB, dark: 0x1E2732)
+    static let grid = Pair(light: 0xCBD4DE, dark: 0x2B3643)
+    static let ink = Pair(light: 0x12202E, dark: 0xEEF3F8)
+    static let quiet = Pair(light: 0x536373, dark: 0x9BA9B8)
+
+    static let liquid = Pair(light: 0x257DE0, dark: 0x338CED)
+    static let liquidAlternate = Pair(light: 0x4B95E8, dark: 0x2672C6)
+    static let others = Pair(light: 0x9BBFE6, dark: 0x2F527A)
+    static let system = Pair(light: 0xA3AFBC, dark: 0x4B5866)
+    /// Hanya untuk aplikasi yang sedang disorot.
+    static let focus = Pair(light: 0xF47230, dark: 0xE76624)
+    static let second = Pair(light: 0x00B894, dark: 0x00A888)
+}
+
+enum Format {
+    private static let locale = Locale(identifier: "id_ID")
+    private static func number(_ value: Double, _ digits: Int) -> String {
+        String(format: "%.\(digits)f", locale: locale, value)
+    }
+
+    static func percent(_ value: Double) -> String {
+        value > 0 && value < 0.01 ? "<1%" : "\(Int((value * 100).rounded()))%"
+    }
+    static func finePercent(_ value: Double) -> String { number(value * 100, 1) + "%" }
+
+    static func memory(_ bytes: UInt64) -> String {
+        let gigabytes = Double(bytes) / 1_073_741_824
+        return gigabytes >= 1 ? number(gigabytes, 1) + " GB" : number(Double(bytes) / 1_048_576, 0) + " MB"
+    }
+
+    static func storage(_ bytes: Int64) -> String { number(Double(bytes) / 1e9, 0) + " GB" }
+
+    static func rate(_ bytes: Double) -> String {
+        switch bytes {
+        case 1e9...: number(bytes / 1e9, 1) + " GB/dtk"
+        case 1e6...: number(bytes / 1e6, 1) + " MB/dtk"
+        default: number(bytes / 1e3, 0) + " KB/dtk"
+        }
+    }
+}

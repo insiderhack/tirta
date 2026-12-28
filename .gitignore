@@ -1,0 +1,8 @@
+# macOS
+.DS_Store
+
+# Xcode: data pribadi per pengguna dan hasil build
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/

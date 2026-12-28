@@ -1,0 +1,126 @@
+import Foundation
+import Observation
+
+/// Membaca semua sensor di luar main thread supaya UI tetap mulus.
+private actor Sampler {
+    private var cpu = CPUSampler()
+    private let memory = MemorySampler()
+    private let gpu = GPUSampler()
+    private var network = NetworkSampler()
+    private var disk = DiskSampler()
+    private var processes = ProcessSampler()
+    private var storage = StorageUsage()
+    private var storageDate = Date.distantPast
+
+    func sample(includeProcesses: Bool) -> Snapshot {
+        // Kapasitas disk jarang berubah, cukup dibaca tiap 30 detik.
+        if Date.now.timeIntervalSince(storageDate) > 30 {
+            storage = disk.storage()
+            storageDate = .now
+        }
+        return Snapshot(cpu: cpu.sample(), memory: memory.sample(), gpu: gpu.sample(),
+                        network: network.sample(), disk: disk.sample(), storage: storage,
+                        apps: includeProcesses ? processes.sample() : nil)
+    }
+}
+
+/// Semua yang dibutuhkan UI untuk menggambar satu frame.
+struct Frame {
+    static let capacity = 90
+
+    var now = Snapshot()
+    /// Jumlah pembacaan sejak awal, dipakai grafik yang bergeser untuk mengenali data baru.
+    var samples = 0
+    var cpu: [Double] = []
+    var gpu: [Double] = []
+    var download: [Double] = []
+    var upload: [Double] = []
+    var read: [Double] = []
+    var write: [Double] = []
+    var list = AppList()
+
+    /// CPU butuh dua pembacaan sebelum angkanya berarti.
+    var isReady: Bool { cpu.count > 1 }
+    /// Rata-rata 3 pembacaan terakhir, supaya kesimpulan tidak berubah karena lonjakan sesaat.
+    var recentCPU: Double { cpu.isEmpty ? 0 : cpu.suffix(3).reduce(0, +) / Double(cpu.suffix(3).count) }
+
+    mutating func append(_ snapshot: Snapshot) {
+        func push<T>(_ value: T, to history: inout [T]) {
+            if history.count >= Self.capacity { history.removeFirst() }
+            history.append(value)
+        }
+        now = snapshot
+        samples += 1
+        push(snapshot.cpu.total, to: &cpu)
+        push(snapshot.gpu ?? 0, to: &gpu)
+        push(snapshot.network.incoming, to: &download)
+        push(snapshot.network.outgoing, to: &upload)
+        push(snapshot.disk.incoming, to: &read)
+        push(snapshot.disk.outgoing, to: &write)
+        if var next = snapshot.apps {
+            let trends = Dictionary(list.apps.map { ($0.id, $0.trend) }, uniquingKeysWith: max)
+            for index in next.apps.indices {
+                let app = next.apps[index]
+                let old = trends[app.id] ?? app.cpu
+                next.apps[index].trend = old + (app.cpu - old) * 0.5
+            }
+            list = next
+        }
+    }
+}
+
+@MainActor @Observable
+final class SystemMonitor {
+    enum Surface { case dashboard, menu }
+
+    /// Hanya diperbarui saat ada jendela yang terlihat, jadi tidak ada render sia-sia.
+    private(set) var frame = Frame()
+    /// Angka di menu bar; terpisah supaya menu bar tidak ikut render ulang tiap tick.
+    private(set) var menuBarCPU = 0
+
+    var interval: Double = UserDefaults.standard.object(forKey: "interval") as? Double ?? 2 {
+        didSet {
+            UserDefaults.standard.set(interval, forKey: "interval")
+            buffer = Frame() // Sumbu waktu berubah, jadi riwayat dimulai lagi.
+            restart()
+        }
+    }
+
+    @ObservationIgnored private var buffer = Frame()
+    @ObservationIgnored private var visible: Set<Surface> = []
+    @ObservationIgnored private let sampler = Sampler()
+    @ObservationIgnored private var loop: Task<Void, Never>?
+
+    init() { restart() }
+
+    func setVisible(_ isVisible: Bool, _ surface: Surface) {
+        if isVisible {
+            visible.insert(surface)
+            frame = buffer
+        } else {
+            visible.remove(surface)
+        }
+    }
+
+    private func restart() {
+        loop?.cancel()
+        loop = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                await self.tick()
+                let pause = Duration.seconds(self.interval)
+                // Toleransi memberi macOS ruang menggabungkan wakeup (hemat energi).
+                try? await Task.sleep(for: pause, tolerance: pause / 10)
+            }
+        }
+    }
+
+    private func tick() async {
+        let snapshot = await sampler.sample(includeProcesses: !visible.isEmpty)
+        guard !Task.isCancelled else { return }
+        buffer.append(snapshot)
+        let percent = Int((snapshot.cpu.total * 100).rounded())
+        if percent != menuBarCPU { menuBarCPU = percent }
+        if !visible.isEmpty { frame = buffer }
+    }
+}

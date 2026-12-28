@@ -1,0 +1,126 @@
+<div align="center">
+
+<img src="docs/icon.png" width="128" alt="Ikon MacMons">
+
+# MacMons
+
+**Lihat aplikasi mana yang memenuhi Mac Anda, seperti melihat air di dalam tangki.**
+
+[![Lisensi: MIT](https://img.shields.io/badge/lisensi-MIT-257DE0)](LICENSE)
+![macOS 14+](https://img.shields.io/badge/macOS-14%2B-12202E?logo=apple)
+![Swift](https://img.shields.io/badge/SwiftUI%20%2B%20Metal-F47230?logo=swift&logoColor=white)
+![Tanpa library luar](https://img.shields.io/badge/library%20luar-0-00B894)
+
+<img src="docs/demo.gif" width="832" alt="Demo MacMons: air mengalir ke tangki CPU dan memori saat Xcode sibuk, lalu terbuang ke pusaran saat selesai">
+
+<sub>Gambar di halaman ini memakai data contoh.</sub>
+
+</div>
+
+> **English:** MacMons is a native macOS system monitor that shows CPU, memory, swap, GPU and storage as tanks of water, with each layer being one of your apps. Pipes fill the tanks when usage rises and drain them when it falls. Built with SwiftUI and Metal, no dependencies, MIT licensed. The interface is currently in Indonesian.
+
+## Kenapa berbeda
+
+Kebanyakan monitor sistem memberi Anda angka, lalu Anda sendiri yang mencari penyebabnya. MacMons langsung menyimpulkan dalam satu kalimat, misalnya *"Mac Anda sedang sibuk, terutama karena Xcode"*, lalu menunjukkan buktinya.
+
+- 🫧 **Tangki berisi aplikasi.** Setiap lapisan air adalah satu aplikasi. Puluhan proses Safari digabung menjadi satu "Safari".
+- 🚰 **Pipa yang punya arti.** Air masuk dari chip saat pemakaian naik, dan terbuang ke pusaran saat turun.
+- 🌐 **Jaringan dan disk yang hidup.** Paket data terbang sesuai arah dan derasnya.
+- 🎯 **Klik untuk menyorot.** Pilih satu aplikasi dan lihat jejaknya di CPU dan memori sekaligus.
+- 🌗 **Terang dan gelap.** Mengikuti tampilan macOS, dengan warna utama yang diuji untuk buta warna.
+- 🪶 **Berhenti saat tidak dilihat.** Animasi mati total ketika jendelanya ditutup.
+
+## Cara membacanya
+
+| Yang terlihat | Artinya |
+| --- | --- |
+| Tinggi air | Seberapa penuh, dengan skala 0-100% yang sama di semua tangki |
+| Lapisan bergelembung | Aplikasi itu sedang bekerja |
+| Lapisan tenang | Aplikasi itu hanya menempati memori |
+| Warna jingga | Aplikasi yang sedang disorot |
+| Pipa atas mengalir | Pemakaian sedang naik |
+| Pipa bawah dan pusaran | Pemakaian sedang turun |
+| Tangki ramping **Swap** | Isi memori yang dipindahkan ke disk, diukur terhadap RAM |
+| Jaringan dan disk, di atas garis tengah | Masuk ke Mac: unduh, baca |
+| Jaringan dan disk, di bawah garis tengah | Keluar: unggah, tulis |
+
+<table>
+<tr>
+<td width="74%"><img src="docs/dashboard-light.png" alt="Dashboard MacMons dalam mode terang"></td>
+<td><img src="docs/menubar.png" alt="Ringkasan MacMons di menu bar"></td>
+</tr>
+<tr>
+<td align="center"><sub>Mode terang</sub></td>
+<td align="center"><sub>Ringkasan di menu bar</sub></td>
+</tr>
+</table>
+
+## Memasang
+
+Butuh macOS 14 atau lebih baru, dan Xcode 16 atau lebih baru.
+
+```sh
+git clone https://github.com/insiderhack/macmons.git
+cd macmons
+open MacMons.xcodeproj
+```
+
+Tekan **⌘R** di Xcode. Tidak perlu akun Apple Developer.
+
+Menutup jendela tidak mematikan app; ikonnya tetap ada di menu bar. Pilih **Keluar** di sana untuk berhenti.
+
+## Seberapa ringan
+
+Diukur di iMac Intel Core i5-10500T (12 thread), diperbarui tiap 2 detik:
+
+| Kondisi | Pemakaian |
+| --- | --- |
+| Dashboard terbuka | sekitar 11% dari **satu** thread, atau 1% dari seluruh CPU |
+| Dashboard ditutup | sekitar 0,5% dari satu thread |
+| Memori | 30-40 MB |
+
+## Di balik layar
+
+```mermaid
+flowchart LR
+    K[Kernel macOS<br/>Mach, sysctl, IOKit, libproc] --> S[Metrics/<br/>pembaca sensor]
+    S --> M[SystemMonitor<br/>riwayat dan jadwal]
+    M --> V[Verdict<br/>satu kalimat kesimpulan]
+    M --> T[Tanks/<br/>fisika air dan pipa]
+    M --> F[Flow/<br/>jaringan dan disk]
+    V --> D[Dashboard dan menu bar]
+    T --> D
+    F --> D
+```
+
+| File | Isi |
+| --- | --- |
+| `Metrics/` | Pembaca sensor, satu struct per resource |
+| `SystemMonitor.swift` | Loop pembacaan dan riwayat data |
+| `Tanks/Verdict.swift` | Kalimat kesimpulan dan batas "sibuk" |
+| `Tanks/TankModel.swift` | Isi dan posisi tangki |
+| `Tanks/FluidSimulation.swift` | Fisika air: gelombang, gelembung, percikan |
+| `Tanks/TankCanvas.swift`, `TankShader.swift` | Menggambar tangki dan pipa (Metal) |
+| `Flow/` | Panel jaringan (pita cahaya) dan disk (matriks sel) |
+| `Views/MetalAnimationView.swift` | Menjalankan animasi Metal di thread sendiri |
+| `Views/Theme.swift` | Semua warna dan format angka; mulai dari sini untuk mengubah tampilan |
+
+File baru di folder `MacMons/` otomatis masuk ke project.
+
+## Batasan
+
+- **Baru dijalankan di Mac Intel.** Build untuk Apple Silicon berhasil, tetapi belum dicoba di perangkatnya. Laporan sangat membantu.
+- **Persen CPU dihitung dari seluruh Mac.** Activity Monitor menghitung per thread, jadi angkanya di sana lebih besar.
+- **Proses di luar akun Anda digabung sebagai "Sistem"**, karena rinciannya butuh hak admin.
+- **Tidak bisa masuk Mac App Store.** App Sandbox dimatikan supaya proses lain bisa dibaca, dan pengelompokan per aplikasi memakai fungsi macOS yang tidak didokumentasikan.
+- **Suhu dan kecepatan kipas belum ada.**
+
+## Ikut membantu
+
+Laporan masalah dan pull request dipersilakan. Yang paling dibutuhkan saat ini: hasil uji di Apple Silicon, terjemahan bahasa Inggris, serta suhu dan kipas.
+
+## Lisensi
+
+[MIT](LICENSE) © 2026 Muhammad Rizki Perdana Putra. Semua data dibaca di Mac Anda dan tidak dikirim ke mana pun.
+
+<sub>Tidak berafiliasi dengan [macmon](https://github.com/vladkens/macmon), monitor Apple Silicon berbasis terminal.</sub>

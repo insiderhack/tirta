@@ -1,0 +1,66 @@
+import Foundation
+
+/// Satu "foto" kondisi sistem pada satu waktu.
+struct Snapshot: Sendable {
+    var cpu = CPUUsage()
+    var memory = MemoryUsage()
+    /// 0...1, atau nil bila driver GPU tidak melaporkan pemakaian.
+    var gpu: Double?
+    var network = Throughput()
+    var disk = Throughput()
+    var storage = StorageUsage()
+    /// nil bila daftar proses tidak diambil (tidak ada jendela yang terlihat).
+    var apps: AppList?
+}
+
+struct CPUUsage: Sendable {
+    var total: Double = 0
+    var threads: [Double] = []
+}
+
+struct MemoryUsage: Sendable {
+    enum Pressure: Sendable { case normal, warning, critical }
+
+    var app: UInt64 = 0
+    var wired: UInt64 = 0
+    var compressed: UInt64 = 0
+    var cached: UInt64 = 0
+    var swapUsed: UInt64 = 0
+    var total: UInt64 = ProcessInfo.processInfo.physicalMemory
+    var pressure: Pressure = .normal
+
+    /// Swap dibanding memori fisik. Bukan persen dari total swap, karena macOS mengubah ukurannya sendiri.
+    var swapFraction: Double { total > 0 ? Double(swapUsed) / Double(total) : 0 }
+    var used: UInt64 { app + wired + compressed }
+    var fraction: Double { total > 0 ? Double(used) / Double(total) : 0 }
+}
+
+/// Laju dua arah dalam byte per detik (unduh/unggah atau baca/tulis).
+struct Throughput: Sendable {
+    var incoming: Double = 0
+    var outgoing: Double = 0
+}
+
+struct StorageUsage: Sendable {
+    var total: Int64 = 0
+    var free: Int64 = 0
+    var fraction: Double { total > 0 ? Double(total - free) / Double(total) : 0 }
+}
+
+struct AppUsage: Identifiable, Sendable {
+    var id: String
+    var name: String
+    /// Lokasi .app untuk mengambil ikon; nil untuk proses tanpa aplikasi.
+    var path: String?
+    /// Bagian dari seluruh CPU Mac, 0...1. Berbeda dari Activity Monitor yang menghitung per thread.
+    var cpu: Double = 0
+    /// CPU yang dirata-ratakan, dipakai untuk urutan supaya daftar tidak melompat-lompat.
+    var trend: Double = 0
+    var memory: UInt64 = 0
+}
+
+struct AppList: Sendable {
+    var apps: [AppUsage] = []
+    /// Beban MacMons sendiri.
+    var own: (cpu: Double, memory: UInt64) = (0, 0)
+}
