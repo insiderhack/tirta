@@ -75,7 +75,7 @@ final class TankRenderer: NSObject, SceneRenderer {
             tankPipeline = try pipeline("fullscreen", "tanks", blended: false)
             spritePipeline = try pipeline("spriteVertex", "spriteFragment", blended: true)
         } catch {
-            NSLog("MacMons: shader gagal dimuat: %@", String(describing: error))
+            NSLog("Tirta: shader gagal dimuat: %@", String(describing: error))
             return nil
         }
         let length = MemoryLayout<Sprite>.stride * Self.maxSprites

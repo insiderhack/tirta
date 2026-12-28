@@ -61,6 +61,6 @@ struct AppUsage: Identifiable, Sendable {
 
 struct AppList: Sendable {
     var apps: [AppUsage] = []
-    /// Beban MacMons sendiri.
+    /// Beban Tirta sendiri.
     var own: (cpu: Double, memory: UInt64) = (0, 0)
 }

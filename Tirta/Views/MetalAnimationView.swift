@@ -75,7 +75,7 @@ final class MetalAnimationView<Renderer: SceneRenderer>: NSView {
                 RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 1))
             }
         }
-        thread.name = "MacMons animasi"
+        thread.name = "Tirta animasi"
         thread.qualityOfService = .userInteractive
         thread.start()
         self.thread = thread

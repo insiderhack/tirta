@@ -1,12 +1,12 @@
 import SwiftUI
 
 @main
-struct MacMonsApp: App {
+struct TirtaApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var monitor = SystemMonitor()
 
     var body: some Scene {
-        Window("MacMons", id: "dashboard") {
+        Window("Tirta", id: "dashboard") {
             DashboardView(monitor: monitor)
         }
         .defaultSize(width: 1040, height: 860)

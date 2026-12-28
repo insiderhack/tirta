@@ -58,7 +58,7 @@ struct DashboardView: View {
                     Text("5 detik").tag(5.0)
                 }
                 .pickerStyle(.menu).fixedSize()
-                Text("MacMons: \(Format.finePercent(frame.list.own.cpu)) CPU, \(Format.memory(frame.list.own.memory))")
+                Text("Tirta: \(Format.finePercent(frame.list.own.cpu)) CPU, \(Format.memory(frame.list.own.memory))")
                     .monospacedDigit()
             }
             .font(.system(size: 11.5)).foregroundStyle(Theme.quiet.color)

@@ -59,7 +59,7 @@ final class FlowRenderer: NSObject, SceneRenderer {
             descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
             pipeline = try device.makeRenderPipelineState(descriptor: descriptor)
         } catch {
-            NSLog("MacMons: shader gagal dimuat: %@", String(describing: error))
+            NSLog("Tirta: shader gagal dimuat: %@", String(describing: error))
             return nil
         }
         guard let queue = device.makeCommandQueue() else { return nil }
