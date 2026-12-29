@@ -103,7 +103,7 @@ Diukur di iMac Intel Core i5-10500T (12 thread), diperbarui tiap 2 detik:
 
 | Kondisi | Pemakaian |
 | --- | --- |
-| Dashboard terbuka | sekitar 13% dari **satu** thread, atau 1,1% dari seluruh CPU |
+| Dashboard terbuka | sekitar 12% dari **satu** thread, atau 1% dari seluruh CPU |
 | Dashboard ditutup | sekitar 0,5% dari satu thread |
 | Memori | 50-70 MB |
 

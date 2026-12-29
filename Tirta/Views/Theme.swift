@@ -4,15 +4,19 @@ import SwiftUI
 /// Biru, jingga, dan toska sudah diuji tetap bisa dibedakan oleh penderita buta warna.
 enum Theme {
     struct Pair {
-        var light: UInt32, dark: UInt32
+        let light: UInt32, dark: UInt32
+        /// Dibuat sekali per warna. Kalau dibuat ulang di setiap pemakaian, cache teks macOS menganggapnya
+        /// warna berbeda dan terus menyimpan salinan baru, jadi memori naik perlahan.
+        let nsColor: NSColor
+        let color: Color
 
-        var color: Color { Color(nsColor: nsColor) }
-        var nsColor: NSColor {
-            NSColor(name: nil) { appearance in
-                let hex = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? self.dark : self.light
-                let rgb = Self.components(hex)
+        init(light: UInt32, dark: UInt32) {
+            (self.light, self.dark) = (light, dark)
+            nsColor = NSColor(name: nil) { appearance in
+                let rgb = Self.components(appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light)
                 return NSColor(srgbRed: CGFloat(rgb.x), green: CGFloat(rgb.y), blue: CGFloat(rgb.z), alpha: 1)
             }
+            color = Color(nsColor: nsColor)
         }
         func vector(dark isDark: Bool) -> SIMD4<Float> { SIMD4(Self.components(isDark ? dark : light), 1) }
 

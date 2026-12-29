@@ -4,7 +4,7 @@ import Foundation
 /// Proses milik user yang login, digabung per aplikasi. Misalnya 36 proses Safari menjadi satu "Safari".
 /// Proses root butuh hak admin, jadi di UI masuk ke bagian "Sistem".
 struct ProcessSampler {
-    private struct Owner { var id: String; var name: String; var path: String? }
+    private struct Owner { var id: String; var name: String; var path: String?; var start: UInt64 = 0 }
 
     private var previous: [Int32: UInt64] = [:]
     private var previousTime: UInt64 = 0
@@ -43,14 +43,17 @@ struct ProcessSampler {
             let time = info.ri_user_time + info.ri_system_time
             times[pid] = time
             var cpu = 0.0
-            if let old = previous[pid], time >= old {
+            // Nomor proses bisa dipakai ulang, terutama setelah lama tidak dibaca. Waktu mulainya memastikan prosesnya sama.
+            let start = info.ri_proc_start_abstime, isSame = owners[pid]?.start == start
+            if isSame, let old = previous[pid], time >= old {
                 cpu = Double(time - old) / elapsed / threadCount
-            } else if previousTime > 0, info.ri_proc_start_abstime >= previousTime {
+            } else if previousTime > 0, start >= previousTime {
                 // Proses baru lahir di antara dua pembacaan: semua waktunya milik selang ini.
                 cpu = Double(time) / elapsed / threadCount
             }
 
-            let owner = (previous[pid] != nil ? owners[pid] : nil) ?? Self.findOwner(of: pid)
+            var owner = (isSame ? owners[pid] : nil) ?? Self.findOwner(of: pid)
+            owner.start = start
             liveOwners[pid] = owner
             apps[owner.id, default: AppUsage(id: owner.id, name: owner.name, path: owner.path)].cpu += cpu
             apps[owner.id]?.memory += info.ri_phys_footprint
