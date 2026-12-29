@@ -39,7 +39,7 @@ struct FlowPanels: View {
                 FlowCanvas(channels: channels, threads: frame.now.cpu.threads, samples: frame.samples, interval: interval)
                     .frame(width: area.size.width, height: area.size.height)
                     .accessibilityHidden(true)
-                Text("Air mengalir dari chip ke tangki, lalu ke panel di bawahnya. Yang dilepas dan riwayat yang lewat \(Format.span(interval)) dibuang ke pusaran. Klik lapisan untuk menyorot aplikasinya.")
+                Text("Air mengalir dari chip ke tangki, lalu ke panel di bawahnya. Yang dilepas dan riwayat yang lewat \(Format.span(interval)) dibuang ke pusaran. Klik lapisan atau namanya untuk rinciannya.")
                     .font(.system(size: 11)).foregroundStyle(Theme.quiet.color)
                     .offset(x: 2, y: layout.plots[0].maxY + FlowLayout.foot + 22)
                 threads(layout.rack)

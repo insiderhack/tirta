@@ -28,6 +28,8 @@ Kebanyakan monitor sistem memberi Anda angka, lalu Anda sendiri yang mencari pen
 - 🚰 **Pipa dari hulu ke hilir.** Air masuk dari chip, mengisi tangki, mengalir ke panel yang berhubungan, dan berakhir di pusaran.
 - 🌐 **Jaringan dan disk yang hidup.** Air di pipanya bergerak sesuai arah dan derasnya data.
 - 🌡️ **Suhu dan kipas.** Tampil hanya kalau Mac Anda melaporkannya. Tirta hanya membaca, tidak mengatur kipas.
+- 🔋 **Baterai dan daya.** MacBook menampilkan isi baterai dan watt yang terpakai; Mac tanpa baterai langsung wattnya.
+- 👆 **Bisa diklik.** Klik lapisan untuk menyorot aplikasinya, atau **Aplikasi lain** untuk melihat semua isinya.
 - 🔢 **Angka yang terisi air.** Tinggi air di dalam angka mengikuti nilainya.
 - 🎯 **Klik untuk menyorot.** Pilih satu aplikasi dan lihat jejaknya di CPU dan memori sekaligus.
 - 🌗 **Terang dan gelap.** Mengikuti tampilan macOS, dengan warna utama yang diuji untuk buta warna.
@@ -102,7 +104,7 @@ Diukur di iMac Intel Core i5-10500T (12 thread), diperbarui tiap 2 detik:
 | --- | --- |
 | Dashboard terbuka | sekitar 15% dari **satu** thread, atau 1,3% dari seluruh CPU |
 | Dashboard ditutup | sekitar 0,5% dari satu thread |
-| Memori | 40-50 MB |
+| Memori | 50-65 MB |
 
 ## Di balik layar
 
@@ -131,6 +133,7 @@ flowchart LR
 | `Views/Liquid.swift` | Kaca dan air yang dipakai semua gambar Metal |
 | `Views/Lettering.swift` | Gaya huruf |
 | `Views/Plate.swift` | Papan angka di atas tangki |
+| `Views/OthersList.swift` | Daftar isi "Aplikasi lain" |
 | `Views/Credits.swift` | Versi, pembuat, dan tautan GitHub |
 | `Views/MetalAnimationView.swift` | Menjalankan animasi Metal di thread sendiri |
 | `Views/Theme.swift` | Semua warna dan format angka; mulai dari sini untuk mengubah tampilan |

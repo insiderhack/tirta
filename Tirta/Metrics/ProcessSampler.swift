@@ -54,6 +54,7 @@ struct ProcessSampler {
             liveOwners[pid] = owner
             apps[owner.id, default: AppUsage(id: owner.id, name: owner.name, path: owner.path)].cpu += cpu
             apps[owner.id]?.memory += info.ri_phys_footprint
+            apps[owner.id]?.processes += 1
             if pid == getpid() { list.own = (cpu, info.ri_phys_footprint) }
         }
         previous = times

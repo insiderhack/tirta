@@ -61,6 +61,7 @@ enum Format {
     static func storage(_ bytes: Int64) -> String { number(Double(bytes) / 1e9, 0) + " GB" }
 
     static func celsius(_ value: Double) -> String { number(value, 0) + " °C" }
+    static func watts(_ value: Double) -> String { number(value, value < 9.95 ? 1 : 0) + " W" }
     static func speed(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0)).locale(locale)) + " rpm" }
 
     static func rate(_ bytes: Double) -> String {

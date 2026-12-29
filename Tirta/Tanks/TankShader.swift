@@ -22,7 +22,7 @@ enum TankShader {
         float4 link;                                // pipa swap: derasnya, jarak alir; umur data aliran terbaru
         float4 hot;                                 // warna aliran ke CPU dan memori
         float4 second;                              // warna aliran keluar
-        float4 cooling;                             // papan suhu, papan kipas (ada = 1), putaran kipas
+        float4 cooling;                             // papan suhu, papan kipas (ada = 1), putaran kipas, jumlah papan baterai dan daya
         Tank tanks[5];                              // empat utama, lalu swap
     };
     struct Layer { float4 value; float4 color; };   // value.x = batas atas (0...1), value.z = sorotan
@@ -45,11 +45,13 @@ enum TankShader {
     }
     // Papan angka dari kaca, digantung di pipa pemasok dengan dua braket.
     float3 plates(float3 color, constant Scene &s, float2 p, constant Water &water) {
-        for (int t = 0; t < 7; t++) {
-            bool extra = t > 4;                                     // papan suhu dan kipas tidak punya tangki
-            if (extra && s.cooling[t - 5] < 0.5) continue;
+        for (int t = 0; t < 9; t++) {
+            // Papan tanpa tangki: suhu dan kipas di kanan CPU, baterai dan daya di kanan memori.
+            bool extra = t > 4, power = t > 6;
+            if (power ? s.cooling.w < t - 6.5 : extra && s.cooling[t - 5] < 0.5) continue;
+            float4 host = s.tanks[power ? 1 : 0].rect;
             float width = extra ? COOLING : max(s.tanks[t].rect.z, PLATE_WIDTH);
-            float middle = extra ? s.tanks[0].rect.x + s.tanks[0].rect.z + 8 + (t - 5) * (COOLING + 8) + COOLING / 2
+            float middle = extra ? host.x + host.z + 8 + (power ? t - 7 : t - 5) * (COOLING + 8) + COOLING / 2
                                  : s.tanks[t].rect.x + s.tanks[t].rect.z / 2;
             float2 half_ = float2(width, PLATE - 1) / 2, at = p - float2(middle, 1 + half_.y);
             float d = box(at, half_, 14);

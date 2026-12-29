@@ -13,8 +13,11 @@ struct TankLayer: Identifiable {
     var activity: Double
     var kind: Kind
     var help = ""
+    /// Isi "Aplikasi lain", dari yang terbesar.
+    var members: [AppUsage] = []
 
     var isApp: Bool { if case .app = kind { true } else { false } }
+    var opens: Bool { !members.isEmpty }
 }
 
 struct Tank: Identifiable {
@@ -75,7 +78,7 @@ struct Tank: Identifiable {
             named.append(app)
         }
         let namedIDs = Set(named.map(\.id))
-        let rest = apps.filter { !namedIDs.contains($0.id) }
+        let rest = sorted.filter { !namedIDs.contains($0.id) }
         let restShare = rest.reduce(0) { $0 + share($1) }
         let namedShare = named.reduce(0) { $0 + share($1) }
 
@@ -90,7 +93,7 @@ struct Tank: Identifiable {
         }
         result.append(TankLayer(id: "#others", name: "Aplikasi lain", amount: format(restShare),
                                 fraction: restShare * scale, activity: boil(rest.reduce(0) { $0 + $1.cpu }), kind: .others,
-                                help: "Gabungan \(rest.count) aplikasi dan proses kecil di akun Anda."))
+                                help: "Klik untuk melihat \(rest.count) aplikasi dan proses di dalamnya.", members: rest))
         result.append(TankLayer(id: "#system", name: "Sistem", amount: format(system), fraction: system, activity: 0,
                                 kind: .system, help: "macOS dan proses di luar akun Anda."))
         return result
@@ -148,6 +151,11 @@ struct TankLayout {
     static let coolingWidth: CGFloat = 83
     func coolingPlate(_ index: Int) -> CGRect {
         CGRect(x: frames[0].maxX + 8 + CGFloat(index) * (Self.coolingWidth + 8), y: 1, width: Self.coolingWidth, height: Self.plate - 1)
+    }
+
+    /// Papan baterai dan daya, di ruang kosong antara papan memori dan GPU.
+    func powerPlate(_ index: Int) -> CGRect {
+        CGRect(x: frames[1].maxX + 8 + CGFloat(index) * (Self.coolingWidth + 8), y: 1, width: Self.coolingWidth, height: Self.plate - 1)
     }
 
     func layer(at point: CGPoint, in tanks: [Tank]) -> TankLayer? {

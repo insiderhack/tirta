@@ -14,11 +14,11 @@ struct TankLabels: NSViewRepresentable {
 
     func makeNSView(context: Context) -> LabelColumn { LabelColumn() }
     func updateNSView(_ view: LabelColumn, context: Context) {
-        view.update(place(), focus: focus, moves: !reduceMotion, onHover: onHover, onSelect: onSelect)
+        view.update(Self.places(tank, frame), focus: focus, moves: !reduceMotion, onHover: onHover, onSelect: onSelect)
     }
 
     /// Label ditaruh sejajar lapisannya, lalu digeser seperlunya supaya tidak bertumpuk.
-    private func place() -> [LabelColumn.Place] {
+    private static func places(_ tank: Tank, _ frame: CGRect) -> [LabelColumn.Place] {
         var bottom = tank.layers.reduce(0) { $0 + $1.fraction }
         var rows = tank.layers.map { layer in
             let middle = bottom - layer.fraction / 2
@@ -26,17 +26,25 @@ struct TankLabels: NSViewRepresentable {
             let y = frame.maxY - frame.height * CGFloat(middle)
             return LabelColumn.Place(layer: layer, anchor: y, y: y)
         }
-        let half = Self.rowHeight / 2
+        let half = rowHeight / 2
         for index in rows.indices {
-            let least = index == 0 ? frame.minY + half : rows[index - 1].y + Self.rowHeight
+            let least = index == 0 ? frame.minY + half : rows[index - 1].y + rowHeight
             rows[index].y = max(rows[index].y, least)
         }
         for index in rows.indices.reversed() {
-            let most = index == rows.count - 1 ? frame.maxY - half + 4 : rows[index + 1].y - Self.rowHeight
+            let most = index == rows.count - 1 ? frame.maxY - half + 4 : rows[index + 1].y - rowHeight
             rows[index].y = min(rows[index].y, most)
         }
         // Dibulatkan ke titik penuh supaya teksnya tajam.
         return rows.map { .init(layer: $0.layer, anchor: $0.anchor.rounded(), y: $0.y.rounded()) }
+    }
+
+    /// Tempat baris "Aplikasi lain" di area tangki; daftar isinya menunjuk ke sini.
+    static func othersRow(_ tank: Tank, _ frame: CGRect) -> CGRect? {
+        places(tank, frame).first { $0.layer.opens }.map {
+            CGRect(x: frame.maxX + 1 + LabelColumn.leaderWidth, y: $0.y - rowHeight / 2,
+                   width: TankLayout.labels - LabelColumn.leaderWidth, height: rowHeight)
+        }
     }
 }
 
@@ -48,9 +56,11 @@ final class LabelColumn: NSView {
         var place: Place
         init(host: NSHostingView<TankLabelRow>, place: Place) { (self.host, self.place) = (host, place) }
     }
-    private static let leaderWidth: CGFloat = 22
+    static let leaderWidth: CGFloat = 22
     private var rows: [String: Row] = [:]
     private var focus: String?
+    /// Selalu versi terbaru, karena baris yang isinya sama tidak dibuat ulang.
+    private var onSelect: (String) -> Void = { _ in }
 
     override var isFlipped: Bool { true }
 
@@ -72,6 +82,7 @@ final class LabelColumn: NSView {
 
     func update(_ places: [Place], focus: String?, moves: Bool, onHover: @escaping (String?) -> Void, onSelect: @escaping (String) -> Void) {
         self.focus = focus
+        self.onSelect = onSelect
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let current = Set(places.map(\.layer.id))
@@ -80,7 +91,8 @@ final class LabelColumn: NSView {
             leave(row, moves)
         }
         for place in places {
-            let content = TankLabelRow(layer: place.layer, highlighted: place.layer.id == focus, onHover: onHover, onSelect: onSelect)
+            let content = TankLabelRow(layer: place.layer, highlighted: place.layer.id == focus, onHover: onHover,
+                                       onSelect: { [weak self] in self?.onSelect($0) })
             let spot = NSRect(x: Self.leaderWidth, y: place.y - TankLabels.rowHeight / 2,
                               width: TankLayout.labels - Self.leaderWidth + 4, height: TankLabels.rowHeight)
             if let row = rows[place.layer.id] {
@@ -178,6 +190,7 @@ struct TankLabelRow: View {
     var highlighted: Bool
     var onHover: (String?) -> Void
     var onSelect: (String) -> Void
+    @State private var pointed = false
 
     /// Baris yang tidak berubah tidak perlu digambar ulang.
     func looksSame(as other: TankLabelRow) -> Bool {
@@ -192,7 +205,7 @@ struct TankLabelRow: View {
             Lettering.amount(layer.amount, 13.5, ink: layer.isApp ? Theme.ink.color : Theme.quiet.color).lineLimit(1).fixedSize()
         }
         .font(.system(size: 12.5))
-        .foregroundStyle(layer.isApp ? Theme.ink.color : Theme.quiet.color)
+        .foregroundStyle(layer.isApp || pointed ? Theme.ink.color : Theme.quiet.color)
         .padding(.horizontal, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
@@ -207,6 +220,11 @@ struct TankLabelRow: View {
                 .buttonStyle(.plain)
                 .onHover { onHover($0 ? layer.id : nil) }
                 .accessibilityAddTraits(highlighted ? .isSelected : [])
+        } else if layer.opens {
+            Button { onSelect(layer.id) } label: { content }
+                .buttonStyle(.plain)
+                .onHover { inside in withAnimation(.easeOut(duration: 0.15)) { pointed = inside } }
+                .help(layer.help)
         } else {
             content.help(layer.help).accessibilityElement(children: .combine)
         }
@@ -216,7 +234,7 @@ struct TankLabelRow: View {
         switch layer.kind {
         case .app(let path?): Image(nsImage: AppIcons.icon(path)).resizable()
         case .app: Image(systemName: "gearshape")
-        case .others: Image(systemName: "square.stack.3d.up")
+        case .others: Image(systemName: pointed ? "chevron.right.circle.fill" : "chevron.right.circle").font(.system(size: 15))
         default: Image(systemName: "apple.logo")
         }
     }

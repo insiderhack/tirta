@@ -21,6 +21,8 @@ struct MenuBarView: View {
                 }
                 if let gpu = now.gpu { bar("GPU", gpu) }
                 bar("Penyimpanan", now.storage.fraction)
+                if let battery = now.power.battery { bar("Baterai, " + battery.label, battery.level) }
+                if let watts = now.power.watts { row(now.power.isWhole ? "Daya" : "Daya chip", Format.watts(watts)) }
                 if let celsius = now.thermal.celsius { row("Suhu", Format.celsius(celsius)) }
                 if let fan = now.thermal.fastest { row("Kipas", Format.speed(fan.speed)) }
             }

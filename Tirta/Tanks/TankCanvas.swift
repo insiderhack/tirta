@@ -7,14 +7,15 @@ struct TankCanvas: NSViewRepresentable {
     var tanks: [Tank]
     var focus: String?
     var thermal: ThermalState
+    var powerPlates: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeNSView(context: Context) -> MetalAnimationView<TankRenderer> { MetalAnimationView() }
 
     func updateNSView(_ view: MetalAnimationView<TankRenderer>, context: Context) {
         let still = reduceMotion
-        view.renderer?.input.withLock { [tanks, focus, thermal] in
-            ($0.tanks, $0.focus, $0.thermal, $0.still) = (tanks, focus, thermal, still)
+        view.renderer?.input.withLock { [tanks, focus, thermal, powerPlates] in
+            ($0.tanks, $0.focus, $0.thermal, $0.powerPlates, $0.still) = (tanks, focus, thermal, powerPlates, still)
         }
         view.still = still
     }
@@ -26,6 +27,7 @@ final class TankRenderer: NSObject, SceneRenderer {
         var tanks: [Tank] = []
         var focus: String?
         var thermal = ThermalState()
+        var powerPlates = 0
         var still = false
         var surface = Surface()
     }
@@ -145,7 +147,7 @@ final class TankRenderer: NSObject, SceneRenderer {
                           travel: SIMD4(travel, Float(runCount), 0, 0),
                           link: SIMD4(max(fluids[TankLayout.swapIndex].inflow, fluids[TankLayout.swapIndex].outflow), linkTravel, fluids[0].historyShift, 0),
                           hot: accent, second: Theme.second.vector(dark: dark),
-                          cooling: SIMD4(now.thermal.celsius == nil ? 0 : 1, now.thermal.fans.isEmpty ? 0 : 1, fanAngle, 0),
+                          cooling: SIMD4(now.thermal.celsius == nil ? 0 : 1, now.thermal.fans.isEmpty ? 0 : 1, fanAngle, Float(now.powerPlates)),
                           tanks: (gpuTanks[0], gpuTanks[1], gpuTanks[2], gpuTanks[3], gpuTanks[4]))
         encoder.setRenderPipelineState(tankPipeline)
         encoder.setFragmentBytes(&scene, length: MemoryLayout<Scene>.stride, index: 0)

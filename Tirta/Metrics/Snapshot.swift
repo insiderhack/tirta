@@ -10,6 +10,7 @@ struct Snapshot: Sendable {
     var disk = Throughput()
     var storage = StorageUsage()
     var thermal = ThermalState()
+    var power = PowerUsage()
     /// nil bila daftar proses tidak diambil (tidak ada jendela yang terlihat).
     var apps: AppList?
 }
@@ -61,6 +62,33 @@ struct ThermalState: Sendable {
     }
 }
 
+struct PowerUsage: Sendable {
+    struct Battery: Sendable {
+        /// 0...1.
+        var level: Double
+        var isCharging: Bool, isPlugged: Bool
+        /// nil saat dicolok atau masih dihitung macOS.
+        var minutesLeft: Int?
+
+        var isLow: Bool { level <= 0.2 && !isPlugged }
+        var label: String {
+            if isCharging { return "mengisi" }
+            if isPlugged { return level > 0.99 ? "penuh" : "dicolok" }
+            guard let minutesLeft else { return "dipakai" }
+            return minutesLeft >= 60 ? "\(minutesLeft / 60) jam lagi" : "\(minutesLeft) menit lagi"
+        }
+    }
+    /// nil bila Mac ini tidak punya baterai.
+    var battery: Battery?
+    /// nil bila tidak dilaporkan.
+    var watts: Double?
+    /// Daya seluruh Mac; bila salah, hanya daya chipnya.
+    var isWhole = false
+
+    /// Papan yang tampil di dashboard.
+    var plates: Int { (battery == nil ? 0 : 1) + (watts == nil ? 0 : 1) }
+}
+
 struct StorageUsage: Sendable {
     var total: Int64 = 0
     var free: Int64 = 0
@@ -77,6 +105,8 @@ struct AppUsage: Identifiable, Sendable {
     /// CPU yang dirata-ratakan, dipakai untuk urutan supaya daftar tidak melompat-lompat.
     var trend: Double = 0
     var memory: UInt64 = 0
+    /// Jumlah proses yang digabung di sini.
+    var processes = 0
 }
 
 struct AppList: Sendable {

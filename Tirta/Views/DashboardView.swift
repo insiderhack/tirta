@@ -4,6 +4,9 @@ struct DashboardView: View {
     @Bindable var monitor: SystemMonitor
     @State private var hovered: String?
     @State private var pinned: String?
+    /// Tangki yang daftar "Aplikasi lain"-nya sedang terbuka, dan tempat munculnya.
+    @State private var opened: String?
+    @State private var anchor = CGRect.zero
 
     var body: some View {
         let frame = monitor.frame
@@ -82,7 +85,7 @@ struct DashboardView: View {
         GeometryReader { area in
             let layout = TankLayout(size: area.size)
             ZStack(alignment: .topLeading) {
-                TankCanvas(tanks: tanks, focus: focus, thermal: now.thermal)
+                TankCanvas(tanks: tanks, focus: focus, thermal: now.thermal, powerPlates: now.power.plates)
                     .frame(width: area.size.width, height: area.size.height)
                     .accessibilityHidden(true)
                 // Penangkap kursor terpisah, karena kanvas Metal bisa menelan klik.
@@ -93,12 +96,15 @@ struct DashboardView: View {
                         hovered = layer?.isApp == true ? layer?.id : nil
                     }
                     .onTapGesture { point in
-                        if let layer = layout.layer(at: point, in: tanks), layer.isApp { toggle(layer.id) }
+                        guard let layer = layout.layer(at: point, in: tanks) else { return }
+                        if layer.isApp { toggle(layer.id) }
+                        if layer.opens, let index = layout.frames.firstIndex(where: { $0.contains(point) }) { open(tanks[index], layout.frames[index]) }
                     }
                 ForEach(Array(tanks.enumerated()), id: \.element.id) { index, tank in
                     readout(tank, now.memory, layout.plate(index))
                 }
                 cooling(now.thermal, layout)
+                power(now.power, layout)
                 ForEach([0, 50, 100], id: \.self) { mark in
                     Text("\(mark)%").font(Lettering.note(11.5)).monospacedDigit().foregroundStyle(Theme.quiet.color)
                         .frame(width: TankLayout.axis - 12, height: 14, alignment: .trailing)
@@ -106,9 +112,19 @@ struct DashboardView: View {
                         .allowsHitTesting(false)
                 }
                 ForEach(Array(zip(tanks, layout.frames)).filter(\.0.hasLabels), id: \.0.id) { tank, frame in
-                    TankLabels(tank: tank, frame: frame, focus: focus, onHover: { hovered = $0 }, onSelect: toggle)
+                    TankLabels(tank: tank, frame: frame, focus: focus, onHover: { hovered = $0 },
+                               onSelect: { $0 == tank.layers.first(where: \.opens)?.id ? open(tank, frame) : toggle($0) })
                         .frame(width: TankLayout.labels, height: area.size.height)
                         .offset(x: frame.maxX + 1)
+                }
+            }
+            .popover(isPresented: Binding { opened != nil } set: { if !$0 { opened = nil } },
+                     attachmentAnchor: .rect(.rect(anchor)), arrowEdge: .trailing) {
+                if let tank = tanks.first(where: { $0.id == opened }), let layer = tank.layers.first(where: \.opens) {
+                    OthersList(tank: tank.id, layer: layer) { id in
+                        opened = nil
+                        pinned = id
+                    }
                 }
             }
         }
@@ -138,6 +154,26 @@ struct DashboardView: View {
                   detail: fan.speed < 1 ? "diam" : several ? "rpm, \(thermal.fans.count) kipas" : "rpm", rect: layout.coolingPlate(1))
                 .help(several ? "Kipas yang berputar paling cepat, dalam putaran per menit." : "Putaran kipas per menit.")
         }
+    }
+
+    @ViewBuilder private func power(_ power: PowerUsage, _ layout: TankLayout) -> some View {
+        if let battery = power.battery {
+            Plate(name: "Baterai", symbol: "battery.75percent", amount: Format.percent(battery.level), size: 43, level: battery.level,
+                  water: battery.isLow ? Theme.inkHeat : Theme.inkWater, detail: battery.label, rect: layout.powerPlate(0))
+                .help("Isi baterai. Sisa waktunya perkiraan macOS, dan berubah mengikuti pemakaian.")
+        }
+        if let watts = power.watts {
+            Plate(name: "Daya", symbol: "bolt", amount: Format.watts(watts), size: watts >= 99.5 ? 32 : 40, level: nil,
+                  detail: power.isWhole ? "seluruh Mac" : "chip saja", rect: layout.powerPlate(power.battery == nil ? 0 : 1))
+                .help(power.isWhole ? "Listrik yang sedang dipakai seluruh Mac ini."
+                      : "Listrik yang sedang dipakai chip. Mac ini tidak melaporkan daya layar, disk, dan komponen lainnya.")
+        }
+    }
+
+    private func open(_ tank: Tank, _ frame: CGRect) {
+        guard let row = TankLabels.othersRow(tank, frame) else { return }
+        anchor = row
+        opened = tank.id
     }
 
     private func toggle(_ id: String) { pinned = pinned == id ? nil : id }
