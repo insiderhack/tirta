@@ -15,6 +15,39 @@ struct PipeRun {
     var joining = SIMD4<Float>()
 }
 
+/// Peta kotak-kotak kecil: ruas mana saja yang bisa terlihat di tiap kotak, satu bit per ruas (paling banyak 32).
+/// Berkat ini setiap piksel hanya memeriksa pipa di dekatnya, bukan semua pipa.
+struct PipeMap {
+    static let columns = 64, rows = 12
+    /// Jarak terjauh pengaruh satu pipa (bayangan, kerah, sambungan), dari garis tengahnya. Sama dengan di `network`.
+    static let reach: Float = 20
+    /// Susunannya sama dengan `Map` di Metal: y paling atas, kotak per titik mendatar dan tegak, lalu bit setiap kotak.
+    private(set) var words = [UInt32](repeating: 0, count: 4 + columns * rows)
+
+    init() {}
+    init(_ runs: [PipeRun], width: Float) {
+        assert(runs.count <= 32)
+        guard width > 0, let top = runs.map(\.ends.y).min(), let bottom = runs.map(\.ends.w).max() else { return }
+        let origin = top - Self.reach
+        let scale = SIMD2(Float(Self.columns) / width, Float(Self.rows) / (bottom + Self.reach - origin))
+        words[0] = origin.bitPattern
+        words[1] = scale.x.bitPattern
+        words[2] = scale.y.bitPattern
+        for (index, run) in runs.enumerated() {
+            // Satu titik ekstra untuk pembulatan di tepi kotak.
+            let near = (run.ends.lowHalf - Self.reach - 1 - SIMD2(0, origin)) * scale
+            let far = (run.ends.highHalf + Self.reach + 1 - SIMD2(0, origin)) * scale
+            func span(_ a: Float, _ b: Float, _ count: Int) -> ClosedRange<Int> {
+                let low = min(max(Int(a), 0), count - 1)
+                return low...min(max(Int(b), low), count - 1)
+            }
+            for row in span(near.y, far.y, Self.rows) {
+                for column in span(near.x, far.x, Self.columns) { words[4 + row * Self.columns + column] |= 1 << UInt32(index) }
+            }
+        }
+    }
+}
+
 /// Air yang sedang berjalan di satu jalur pipa, seperti ban berjalan. Yang masuk di hulu baru keluar di hilir
 /// setelah menempuh seluruh panjangnya, jadi aliran punya ujung dan ekor dan tidak ada yang hilang di tengah jalan.
 struct Conveyor {
@@ -65,6 +98,7 @@ struct Plumbing {
     struct Picture {
         var runs: [PipeRun] = []
         var cells: [SIMD2<Float>] = []
+        var map = PipeMap()
     }
     /// Ditulis kanvas panel, dibaca kanvas tangki.
     static let shared = OSAllocatedUnfairLock(initialState: Picture())
@@ -82,6 +116,9 @@ struct Plumbing {
     /// Jarak alir pola air di setiap jalur.
     private var travel = [Float](repeating: 0, count: Path.allCases.count)
     private(set) var spin: Float = 0
+    private var map = PipeMap()
+    private var mapped: [SIMD4<Float>] = []
+    private var mappedWidth: CGFloat = 0
     private var spinSpeed: Float = 0
 
     var cpuTravel: Float { travel[Path.cpu.rawValue] }
@@ -215,6 +252,12 @@ struct Plumbing {
             runs[index].joining = SIMD4(lowHalf: joining[path].map { self[$0].outlet(age) } ?? .zero,
                                         highHalf: SIMD2(Float(self[path].cells.count), cell))
         }
-        return Picture(runs: runs, cells: cells)
+        // Letak pipa hanya berubah kalau jendelanya berubah ukuran.
+        let ends = runs.map(\.ends)
+        if ends != mapped || width != mappedWidth {
+            map = PipeMap(runs, width: Float(width))
+            (mapped, mappedWidth) = (ends, width)
+        }
+        return Picture(runs: runs, cells: cells, map: map)
     }
 }

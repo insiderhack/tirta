@@ -1,8 +1,32 @@
+import Metal
+
 /// Kode Metal untuk tangki, pipa, dan gelembung. Dikompilasi saat app dibuka sehingga Xcode
 /// tidak perlu Metal Toolchain tambahan.
+///
+/// Kanvasnya digambar dalam tiga jalur mendatar: pipa pemasok di atas, tangki di tengah, pipa buang di bawah.
+/// Setiap jalur memakai shader yang hanya memuat bagiannya sendiri, karena GPU jauh lebih lambat menjalankan shader besar.
 enum TankShader {
+    /// Isi setiap jalur dari atas ke bawah, sesuai `HAS_SUPPLY` dan `HAS_DRAINS` di shader.
+    static let bands = [(supply: true, drains: false), (supply: false, drains: false), (supply: false, drains: true)]
+
+    /// Baris piksel setiap jalur. `roof` dan `base` = atas dan dasar tangki dalam titik.
+    static func rows(roof: CGFloat, base: CGFloat, scale: CGFloat, height: Int) -> [Range<Int>] {
+        let first = min(max(Int(((roof + 9) * scale).rounded(.up)), 0), height)
+        let last = min(max(Int(((base - 1) * scale).rounded(.down)), first), height)
+        return [0..<first, first..<last, last..<height]
+    }
+
+    static func constants(_ band: (supply: Bool, drains: Bool)) -> MTLFunctionConstantValues {
+        let values = MTLFunctionConstantValues()
+        var band = band
+        values.setConstantValue(&band.supply, type: .bool, index: 0)
+        values.setConstantValue(&band.drains, type: .bool, index: 1)
+        return values
+    }
+
     static let source = Liquid.source + """
 
+    constant bool HAS_SUPPLY [[function_constant(0)]], HAS_DRAINS [[function_constant(1)]];
     constant int COLUMNS = \(FluidSimulation.columns);
     constant float PLATE = \(TankLayout.plate), PLATE_WIDTH = \(TankLayout.plateWidth), COOLING = \(TankLayout.coolingWidth);
     constant float SUPPLY = \(TankLayout.supply), PORT = \(TankLayout.port);
@@ -19,7 +43,7 @@ enum TankShader {
         float4 view;                                // piksel per titik, waktu, lebar, tinggi
         float4 surface, glass, grid, liquid;
         float4 inflow, outflow;                     // per tangki, 0...1
-        float4 travel;                              // jarak alir pipa atas; jumlah ruas pipa bawah
+        float4 travel;                              // jarak alir pipa atas
         float4 link;                                // pipa swap: derasnya, jarak alir; umur data aliran terbaru
         float4 hot;                                 // warna aliran ke CPU dan memori
         float4 second;                              // warna aliran keluar
@@ -45,7 +69,7 @@ enum TankShader {
         return mix(flows[t * SAMPLES + i], flows[t * SAMPLES + i + 1], x - i);
     }
     // Papan angka dari kaca, digantung di pipa pemasok dengan dua braket.
-    float3 plates(float3 color, constant Scene &s, float2 p, constant Water &water) {
+    float3 plates(float3 color, float3 back, constant Scene &s, float2 p, constant Water &water) {
         for (int t = 0; t < 9; t++) {
             // Papan tanpa tangki: suhu dan kipas di kanan CPU, baterai dan daya di kanan memori.
             bool extra = t > 4, power = t > 6;
@@ -65,7 +89,7 @@ enum TankShader {
             if (d > 9) continue;
             float2 n = boxNormal(at, half_, 14);
             if (d > 1.5) { color = mix(color, glassShadow(color, d, n), solid); continue; }
-            float3 body = clearGlass(p, d, n, 11, s.glass.rgb, water);
+            float3 body = clearGlass(p, back, d, n, 11, s.glass.rgb, water);
             if (t == 6) {
                 // Baling-baling redup di belakang angkanya, berputar sesuai kecepatan kipas.
                 float2 q = at - float2(half_.x - 22, 2);
@@ -84,7 +108,8 @@ enum TankShader {
     fragment float4 tanks(float4 at [[position]], constant Scene &s [[buffer(0)]],
                           constant Layer *layers [[buffer(1)]], constant float *heights [[buffer(2)]],
                           constant Water &water [[buffer(3)]], constant float *flows [[buffer(4)]],
-                          constant Run *runs [[buffer(5)]], constant float2 *cells [[buffer(6)]]) {
+                          constant Run *runs [[buffer(5)]], constant float2 *cells [[buffer(6)]],
+                          constant Map &map [[buffer(7)]]) {
         float2 p = at.xy / s.view.x;
         float time = s.view.y;
         float3 back = backdrop(p, water), color = back;
@@ -99,12 +124,12 @@ enum TankShader {
         }
 
         // Pipa bawah; y = 0 di dasar kanvas ini, sama dengan di kanvas panel.
-        if (p.y > base - 1) color = network(color, runs, cells, int(s.travel.y), p - float2(0, s.view.w), s.glass.rgb, s.grid.rgb, s.liquid.rgb, s.second.rgb, water.place.z);
+        if (HAS_DRAINS && p.y > base - 1) color = network(color, runs, cells, map, p - float2(0, s.view.w), s.glass.rgb, s.grid.rgb, s.liquid.rgb, s.second.rgb, water.place.z);
 
-        if (p.y < SUPPLY) color = plates(color, s, p, water);
+        if (HAS_SUPPLY && p.y < SUPPLY) color = plates(color, back, s, p, water);
 
         // Pipa pemasok di atas.
-        if (p.y < roof + 9) {
+        if (HAS_SUPPLY && p.y < roof + 9) {
             float line = SUPPLY;
             float last = s.tanks[3].rect.x + s.tanks[3].rect.z / 2;
             float trunk = box(p - float2((PORT + last) / 2, line), float2((last - PORT) / 2 + PIPE, PIPE), PIPE);
@@ -181,7 +206,7 @@ enum TankShader {
             if (d > 1.5) { color = glassShadow(color, d, n); continue; }
             int first = int(s.tanks[t].info.x), count = int(s.tanks[t].info.y);
             float2 q = float2(p.x - r.x, r.y + r.w - p.y);
-            float3 body = clearGlass(p, d, n, 12, s.glass.rgb, water);
+            float3 body = clearGlass(p, back, d, n, 12, s.glass.rgb, water);
             float quarter = q.y / r.w * 4, line = abs(quarter - round(quarter)) * r.w / 4;
             if (round(quarter) > 0 && round(quarter) < 4) body = mix(body, s.grid.rgb, smoothstep(0.9, 0.3, line) * 0.8);
 
@@ -195,7 +220,8 @@ enum TankShader {
             float3 crown = count > 0 ? layers[first + count - 1].color.rgb : s.liquid.rgb;
 
             float landing = s.tanks[t].info.w, middle = q.x - r.z / 2;
-            if (t < 4 && y > top - 2) {
+            // Pancuran paling lebar 28 titik dari tengah, termasuk lengkungnya.
+            if (t < 4 && y > top - 2 && abs(middle) < 28) {
                 // Setiap titik kucuran adalah air yang keluar dari pipa T detik lalu. Karena itu ujungnya benar-benar
                 // jatuh saat mulai, ekornya ikut turun saat berhenti, dan polanya makin meregang saat makin cepat.
                 float fall = max(r.w - q.y, 0.0);
@@ -258,13 +284,19 @@ enum TankShader {
                 if (landing > 0.02) {
                     // Semburan air dan udara di bawah titik jatuh, lalu buih yang menyebar di permukaan.
                     float under = max(depth, 0.0), cone = middle / (5 + 7 * landing + under * 0.30);
-                    float2 eddy = float2(middle * 0.11, under * 0.07 - time * 3.4);
-                    float churn = noise(eddy + 1.4 * noise(eddy * 1.7 + 8) + 0.5 * sin(eddy.yx * 2.3));
-                    fluid = mix(fluid, float3(1), landing * exp(-cone * cone) * exp(-under / (16 + 34 * landing)) * (0.14 + 0.40 * churn));
+                    float burst = landing * exp(-cone * cone) * exp(-under / (16 + 34 * landing));
+                    // Yang lebih tipis dari ini tidak terlihat.
+                    if (burst > 0.001) {
+                        float2 eddy = float2(middle * 0.11, under * 0.07 - time * 3.4);
+                        float churn = noise(eddy + 1.4 * noise(eddy * 1.7 + 8) + 0.5 * sin(eddy.yx * 2.3));
+                        fluid = mix(fluid, float3(1), burst * (0.14 + 0.40 * churn));
+                    }
                     float away = abs(middle), spread = 9 + 30 * landing;
-                    float froth = smoothstep(0.38, 0.72, noise(float2(away * 0.24 - time * 4.2, under * 0.45 + time * 0.8)));
-                    fluid = mix(fluid, float3(1), saturate(landing * 1.5) * froth * exp(-away * away / (spread * spread))
-                                * smoothstep(3 + 5 * landing, 0.0, under) * 0.62);
+                    float foam = saturate(landing * 1.5) * exp(-away * away / (spread * spread)) * smoothstep(3 + 5 * landing, 0.0, under) * 0.62;
+                    if (foam > 0.001) {
+                        float froth = smoothstep(0.38, 0.72, noise(float2(away * 0.24 - time * 4.2, under * 0.45 + time * 0.8)));
+                        fluid = mix(fluid, float3(1), foam * froth);
+                    }
                 }
                 body = mix(body, fluid, smoothstep(-0.7, 0.7, depth));
             }

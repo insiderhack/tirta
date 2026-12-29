@@ -9,7 +9,7 @@ enum FlowShader {
         float4 view;                        // piksel per titik, waktu, lebar, tinggi
         float4 surface, glass, grid, first, second;
         float4 level, travel;               // unduh, unggah, baca, tulis
-        float4 timing;                      // pergeseran kolom, jumlah data, lebar zona pipa, jumlah ruas pipa
+        float4 timing;                      // pergeseran kolom, jumlah data, lebar zona pipa
         float4 lefts, widths;               // letak wadah: CPU, jaringan, disk
         float4 place;                       // atas dan tinggi wadah, jarak alir dan deras aliran CPU
         float4 sink;                        // pusaran: x, y, putaran, derasnya
@@ -84,7 +84,7 @@ enum FlowShader {
     }
 
     // Rak thread: satu tabung untuk setiap thread CPU, terisi sesuai bebannya saat ini.
-    float3 threads(float3 color, constant Scene &s, constant float *load, float2 p, constant Water &water) {
+    float3 threads(float3 color, float3 behind, constant Scene &s, constant float *load, float2 p, constant Water &water) {
         float left = s.rack.x, width = s.rack.y, high = s.place.y, aquarium = s.lefts.x + s.widths.x;
         if (s.rack.z < 1 || p.x < aquarium - 6 || p.x > left + width + 9) return color;
         // Pipa pendek yang meneruskan air dari rak ke riwayat.
@@ -100,7 +100,7 @@ enum FlowShader {
         if (shell > 9) return color;
         float2 n = boxNormal(center, size, 16);
         if (shell > 1.5) return glassShadow(color, shell, n);
-        float3 body = clearGlass(p + float2(0, s.place.x), shell, n, 11, s.glass.rgb, water);
+        float3 body = clearGlass(p + float2(0, s.place.x), behind, shell, n, 11, s.glass.rgb, water);
 
         float rows = s.rack.w, columns = ceil(s.rack.z / rows);
         float2 inner = float2(width - 14, high - 16), cell = inner / float2(columns, rows);
@@ -160,15 +160,16 @@ enum FlowShader {
 
     fragment float4 flow(float4 at [[position]], constant Scene &s [[buffer(0)]], constant float *v [[buffer(1)]],
                          constant Water &water [[buffer(2)]], constant float *load [[buffer(3)]],
-                         constant Run *runs [[buffer(4)]], constant float2 *cells [[buffer(5)]]) {
+                         constant Run *runs [[buffer(4)]], constant float2 *cells [[buffer(5)]],
+                         constant Map &map [[buffer(6)]]) {
         float2 p = at.xy / s.view.x;
-        float3 color = backdrop(p, water);
+        float3 behind = backdrop(p, water), color = behind;
         float mid = floor(s.place.y / 2) + 0.5, reach = mid - 1.5, time = s.view.y;
-        color = network(color, runs, cells, int(s.timing.w), p, s.glass.rgb, s.grid.rgb, s.first.rgb, s.second.rgb, water.place.z);
+        color = network(color, runs, cells, map, p, s.glass.rgb, s.grid.rgb, s.first.rgb, s.second.rgb, water.place.z);
         color = whirl(color, s, p);
         p.y -= s.place.x;                   // mulai sini y dihitung dari atas wadah
         if (p.y < -9) return float4(color, 1);
-        color = threads(color, s, load, p, water);
+        color = threads(color, behind, s, load, p, water);
 
         for (int c = 0; c < 3; c++) {
             float left = s.lefts[c], width = s.widths[c], right = left + width;
@@ -198,7 +199,7 @@ enum FlowShader {
                 float2 out_ = (p - port) / max(ring, 0.1);
                 if (ring < 27) {
                     if (ring > 18) color = glassShadow(color, ring - 17, out_);
-                    color = mix(color, clearGlass(p + float2(0, s.place.x), ring - 17, out_, 7, s.glass.rgb, water), smoothstep(17.6, 16.4, ring));
+                    color = mix(color, clearGlass(p + float2(0, s.place.x), behind, ring - 17, out_, 7, s.glass.rgb, water), smoothstep(17.6, 16.4, ring));
                     color = mix(color, lead, saturate(busy * 1.6) * lens(ring - 17, 5) * step(ring, 17.0) * 0.75);
                     if (ring < 18.5) color = glassEdge(color, mix(s.grid.rgb, lead, saturate(busy * 1.6)), ring - 17, out_, 6, 1);
                 }
@@ -210,7 +211,7 @@ enum FlowShader {
             if (shell > 9) continue;
             float2 n = boxNormal(center, size, 16);
             if (shell > 1.5) { color = glassShadow(color, shell, n); continue; }
-            float3 body = clearGlass(p + float2(0, s.place.x), shell, n, 11, s.glass.rgb, water);
+            float3 body = clearGlass(p + float2(0, s.place.x), behind, shell, n, 11, s.glass.rgb, water);
             float step = width / CAPACITY, back = right - p.x;
             if (c == 0) {
                 float height = s.place.y - 1.5 - p.y, full = s.place.y - 3;

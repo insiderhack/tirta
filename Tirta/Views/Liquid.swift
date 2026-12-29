@@ -30,8 +30,10 @@ enum Liquid {
         return e * e;
     }
     // Badan kaca bening; tepinya memantulkan bagian latar yang lebih jauh.
-    float3 clearGlass(float2 p, float d, float2 n, float band, float3 glass, constant Water &w) {
-        return mix(backdrop(p - n * lens(d, band) * 120, w), glass, 0.42);
+    // `back` = latar di titik ini. Di tengah kaca cahayanya tidak berbelok, jadi latarnya tidak dihitung dua kali.
+    float3 clearGlass(float2 p, float3 back, float d, float2 n, float band, float3 glass, constant Water &w) {
+        float bend = lens(d, band);
+        return mix(bend > 0 ? backdrop(p - n * bend * 120, w) : back, glass, 0.42);
     }
     // Tepi kaca: garis halus, lengkung yang terang di sisi cahaya dan teduh di sisi lain, serta kilau yang
     // paling kuat di kiri atas dan kanan bawah. Merah dan biru sedikit bergeser, seperti cahaya yang terurai.
@@ -137,6 +139,9 @@ enum Liquid {
 
     // Ruas pipa dari `Plumbing.swift`; susunannya sama dengan `PipeRun`.
     struct Run { float4 ends, water, path, shape, joining; };
+    // Peta dari `PipeMap`: ruas yang bisa terlihat di setiap kotak, satu bit per ruas.
+    constant int MAP_COLUMNS = \(PipeMap.columns), MAP_ROWS = \(PipeMap.rows);
+    struct Map { float4 area; uint tiles[MAP_COLUMNS * MAP_ROWS]; };
 
     // Derasnya biru dan toska di jarak `s` dari hulu, dibaca dari air yang sedang berjalan di jalur itu.
     float2 carried(constant Run &run, constant float2 *cells, float s) {
@@ -149,13 +154,17 @@ enum Liquid {
     }
 
     // Menggambar semua ruas sebagai satu instalasi: kaca dan airnya menyatu di sambungan.
-    float3 network(float3 color, constant Run *runs, constant float2 *cells, int count, float2 p, float3 glass, float3 grid, float3 blue, float3 teal, float t) {
+    float3 network(float3 color, constant Run *runs, constant float2 *cells, constant Map &map, float2 p, float3 glass, float3 grid, float3 blue, float3 teal, float t) {
         const float THICK = 6;
+        int2 tile = clamp(int2((p - float2(0, map.area.x)) * map.area.yz), 0, int2(MAP_COLUMNS, MAP_ROWS) - 1);
+        uint nearby = map.tiles[tile.y * MAP_COLUMNS + tile.x];
+        if (nearby == 0) return color;
         float2 kinds = 1e3;                 // jarak ke ruas tegak dan mendatar terdekat
         int2 near = -1;
-        for (int i = 0; i < count; i++) {
+        for (; nearby != 0; nearby &= nearby - 1) {
+            int i = ctz(nearby);
             float2 a = runs[i].ends.xy, b = runs[i].ends.zw, at = p - (a + b) / 2, half_ = (b - a) / 2 + THICK;
-            if (any(abs(at) > half_ + 14)) continue;
+            if (any(abs(at) > half_ + \(PipeMap.reach - 6))) continue;
             float d = box(at, half_, THICK);
             float collar = runs[i].shape.z;
             if (collar > 0) d = min(d, box(p - float2(a.x, collar < 1.5 ? a.y + 3 : b.y - 5), float2(THICK + 4, 3), 2));

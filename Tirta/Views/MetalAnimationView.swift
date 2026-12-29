@@ -81,6 +81,9 @@ final class MetalAnimationView<Renderer: SceneRenderer>: NSView {
         }
         NotificationCenter.default.addObserver(self, selector: #selector(windowResized),
                                                name: NSWindow.didResizeNotification, object: window)
+        for name in [Notification.Name.NSProcessInfoPowerStateDidChange, ProcessInfo.thermalStateDidChangeNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(powerChanged), name: name, object: nil)
+        }
         updateSurface()
         windowResized()
         let link = CAMetalDisplayLink(metalLayer: metalLayer)
@@ -100,10 +103,17 @@ final class MetalAnimationView<Renderer: SceneRenderer>: NSView {
         self.thread = thread
     }
 
-    /// 60 fps saat dipakai, 30 fps saat di latar, berhenti total saat tidak terlihat.
+    /// Kabar ini bisa datang dari thread mana saja.
+    @objc private nonisolated func powerChanged() {
+        DispatchQueue.main.async { [weak self] in self?.updatePace() }
+    }
+
+    /// 60 fps saat dipakai, 30 fps saat di latar, hemat daya, atau kepanasan, dan berhenti total saat tidak terlihat.
     @objc private func updatePace() {
         guard let window, let link else { return }
-        let rate = still ? 5 : min(rate, window.isKeyWindow ? 60 : 30)
+        let power = ProcessInfo.processInfo
+        let saving = power.isLowPowerModeEnabled || power.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
+        let rate = still ? 5 : min(rate, window.isKeyWindow && !saving ? 60 : 30)
         link.preferredFrameRateRange = CAFrameRateRange(minimum: min(rate, 24), maximum: rate, preferred: rate)
         link.isPaused = !window.occlusionState.contains(.visible)
     }

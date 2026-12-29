@@ -25,6 +25,13 @@ private actor Sampler {
                         power: power.sample(),
                         apps: includeProcesses ? processes.sample() : nil)
     }
+
+    /// Daftar aplikasi saat ini juga, tanpa menghitung waktu ketika tidak ada yang melihat.
+    func freshApps() async -> AppList {
+        _ = processes.sample()
+        try? await Task.sleep(for: .milliseconds(400))
+        return processes.sample()
+    }
 }
 
 /// Semua yang dibutuhkan UI untuk menggambar satu frame.
@@ -100,10 +107,23 @@ final class SystemMonitor {
 
     func setVisible(_ isVisible: Bool, _ surface: Surface) {
         if isVisible {
+            let wasHidden = visible.isEmpty
             visible.insert(surface)
             frame = buffer
+            if wasHidden { refreshApps() }
         } else {
             visible.remove(surface)
+        }
+    }
+
+    /// Selama jendela tertutup daftar aplikasi tidak dibaca. Tanpa ini, isinya sempat menunjuk aplikasi yang tadi sibuk.
+    private func refreshApps() {
+        Task {
+            var list = await sampler.freshApps()
+            // Rata-ratanya dimulai lagi dari pembacaan ini.
+            for index in list.apps.indices { list.apps[index].trend = list.apps[index].cpu }
+            buffer.list = list
+            if !visible.isEmpty { frame.list = list }
         }
     }
 

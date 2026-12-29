@@ -107,7 +107,7 @@ final class FlowRenderer: NSObject, SceneRenderer {
             view: SIMD4(Float(drawable.texture.width) / Float(input.surface.size.width), time, Float(input.surface.size.width), Float(input.surface.size.height)),
             surface: Theme.surface.vector(dark: dark), glass: Theme.glass.vector(dark: dark), grid: Theme.grid.vector(dark: dark),
             first: Theme.liquid.vector(dark: dark), second: Theme.second.vector(dark: dark),
-            level: level, travel: travel, timing: SIMD4(slide, Float(input.samples % 1024), Float(FlowLayout.live), Float(picture.runs.count)),
+            level: level, travel: travel, timing: SIMD4(slide, Float(input.samples % 1024), Float(FlowLayout.live), 0),
             lefts: SIMD4(layout.plots.map { Float($0.minX) } + [0]), widths: SIMD4(layout.plots.map { Float($0.width) } + [0]),
             place: SIMD4(Float(layout.plots[0].minY), Float(layout.plots[0].height), plumbing.cpuTravel, plumbing.cpuArrived),
             sink: SIMD4(Float(sink.x), Float(sink.y), plumbing.spin, plumbing.swallowed),
@@ -122,6 +122,7 @@ final class FlowRenderer: NSObject, SceneRenderer {
         encoder.setFragmentBytes(&loads, length: MemoryLayout<Float>.stride * loads.count, index: 3)
         encoder.setFragmentBytes(&picture.runs, length: MemoryLayout<PipeRun>.stride * picture.runs.count, index: 4)
         encoder.setFragmentBytes(&picture.cells, length: MemoryLayout<SIMD2<Float>>.stride * picture.cells.count, index: 5)
+        encoder.setFragmentBytes(picture.map.words, length: 4 * picture.map.words.count, index: 6)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
         commands.present(drawable)

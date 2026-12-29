@@ -43,7 +43,7 @@ final class TankRenderer: NSObject, SceneRenderer {
     private static let maxSprites = 480
 
     private let queue: MTLCommandQueue
-    private let tankPipeline: MTLRenderPipelineState
+    private let tankPipelines: [MTLRenderPipelineState]
     private let spritePipeline: MTLRenderPipelineState
     /// Tiga buffer bergantian supaya CPU tidak menimpa data yang sedang dibaca GPU.
     private let spriteBuffers: [MTLBuffer]
@@ -65,10 +65,11 @@ final class TankRenderer: NSObject, SceneRenderer {
     init?(device: MTLDevice) {
         do {
             let library = try device.makeLibrary(source: TankShader.source, options: nil)
-            func pipeline(_ vertex: String, _ fragment: String, blended: Bool) throws -> MTLRenderPipelineState {
+            func pipeline(_ vertex: String, _ fragment: String, _ constants: MTLFunctionConstantValues? = nil, blended: Bool) throws -> MTLRenderPipelineState {
                 let descriptor = MTLRenderPipelineDescriptor()
                 descriptor.vertexFunction = library.makeFunction(name: vertex)
-                descriptor.fragmentFunction = library.makeFunction(name: fragment)
+                descriptor.fragmentFunction = try constants.map { try library.makeFunction(name: fragment, constantValues: $0) }
+                    ?? library.makeFunction(name: fragment)
                 let target = descriptor.colorAttachments[0]!
                 target.pixelFormat = .bgra8Unorm
                 target.isBlendingEnabled = blended
@@ -78,7 +79,7 @@ final class TankRenderer: NSObject, SceneRenderer {
                 target.destinationAlphaBlendFactor = .oneMinusSourceAlpha
                 return try device.makeRenderPipelineState(descriptor: descriptor)
             }
-            tankPipeline = try pipeline("fullscreen", "tanks", blended: false)
+            tankPipelines = try TankShader.bands.map { try pipeline("fullscreen", "tanks", TankShader.constants($0), blended: false) }
             spritePipeline = try pipeline("spriteVertex", "spriteFragment", blended: true)
         } catch {
             NSLog("Tirta: shader gagal dimuat: %@", String(describing: error))
@@ -139,18 +140,16 @@ final class TankRenderer: NSObject, SceneRenderer {
 
         let scale = Float(drawable.texture.width) / Float(max(size.width, 1))
         var pipes = Plumbing.shared.withLock { $0 }
-        let runCount = pipes.runs.count
         if pipes.runs.isEmpty { pipes = .init(runs: [PipeRun()], cells: [.zero]) }
         var scene = Scene(view: SIMD4(scale, time, Float(size.width), Float(size.height)),
                           surface: Theme.surface.vector(dark: dark), glass: Theme.glass.vector(dark: dark),
                           grid: Theme.grid.vector(dark: dark), liquid: Theme.liquid.vector(dark: dark),
                           inflow: SIMD4(fluids.prefix(4).map(\.inflow)), outflow: SIMD4(fluids.prefix(4).map(\.outflow)),
-                          travel: SIMD4(travel, Float(runCount), 0, 0),
+                          travel: SIMD4(travel, 0, 0, 0),
                           link: SIMD4(max(fluids[TankLayout.swapIndex].inflow, fluids[TankLayout.swapIndex].outflow), linkTravel, fluids[0].historyShift, 0),
                           hot: accent, second: Theme.second.vector(dark: dark),
                           cooling: SIMD4(now.thermal.celsius == nil ? 0 : 1, now.thermal.fans.isEmpty ? 0 : 1, fanAngle, Float(now.powerPlates)),
                           tanks: (gpuTanks[0], gpuTanks[1], gpuTanks[2], gpuTanks[3], gpuTanks[4]))
-        encoder.setRenderPipelineState(tankPipeline)
         encoder.setFragmentBytes(&scene, length: MemoryLayout<Scene>.stride, index: 0)
         encoder.setFragmentBytes(&layers, length: MemoryLayout<GPULayer>.stride * layers.count, index: 1)
         encoder.setFragmentBytes(&heights, length: MemoryLayout<Float>.stride * heights.count, index: 2)
@@ -159,7 +158,15 @@ final class TankRenderer: NSObject, SceneRenderer {
         encoder.setFragmentBytes(&flows, length: MemoryLayout<Float>.stride * flows.count, index: 4)
         encoder.setFragmentBytes(&pipes.runs, length: MemoryLayout<PipeRun>.stride * pipes.runs.count, index: 5)
         encoder.setFragmentBytes(&pipes.cells, length: MemoryLayout<SIMD2<Float>>.stride * pipes.cells.count, index: 6)
-        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        encoder.setFragmentBytes(pipes.map.words, length: 4 * pipes.map.words.count, index: 7)
+        let width = drawable.texture.width, height = drawable.texture.height
+        let bands = TankShader.rows(roof: frames[0].minY, base: frames[0].maxY, scale: CGFloat(scale), height: height)
+        for (pipeline, rows) in zip(tankPipelines, bands) where !rows.isEmpty {
+            encoder.setRenderPipelineState(pipeline)
+            encoder.setScissorRect(MTLScissorRect(x: 0, y: rows.lowerBound, width: width, height: rows.count))
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        }
+        encoder.setScissorRect(MTLScissorRect(x: 0, y: 0, width: width, height: height))
         if !sprites.isEmpty {
             frameIndex = (frameIndex + 1) % spriteBuffers.count
             let buffer = spriteBuffers[frameIndex]
