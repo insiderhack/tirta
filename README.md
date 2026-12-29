@@ -135,6 +135,7 @@ flowchart LR
 | `Views/Lettering.swift` | Gaya huruf |
 | `Tanks/Physics.swift` | Rumus gelembung dan aliran pipa |
 | `Views/MiniTank.swift` | Tangki kecil dan ikon di menu bar |
+| `Views/FrostedGlass.swift` | Kaca buram di belakang panel menu bar |
 | `Views/Plate.swift` | Papan angka di atas tangki |
 | `Views/OthersList.swift` | Daftar isi "Aplikasi lain" |
 | `Views/Credits.swift` | Versi, pembuat, dan tautan GitHub |

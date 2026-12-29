@@ -114,7 +114,7 @@ final class MiniTankView: NSView {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            glass.backgroundColor = Theme.glass.nsColor.withAlphaComponent(0.7).cgColor
+            glass.backgroundColor = Theme.glass.nsColor.withAlphaComponent(0.45).cgColor
             rim.borderColor = Theme.grid.nsColor.cgColor
             hotWater.fillColor = Theme.focus.nsColor.cgColor
             water.fillColor = Theme.liquid.nsColor.cgColor

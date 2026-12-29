@@ -11,7 +11,7 @@ struct MenuBarView: View {
         let verdict = Verdict(frame)
         let suspect = verdict.suspect
         VStack(alignment: .leading, spacing: 14) {
-            header(verdict)
+            header(verdict).frostHalo()
             HStack(spacing: 12) {
                 tank("CPU", now.cpu.total, hot: suspect?.cpu ?? 0)
                 tank("Memori", now.memory.fraction, hot: Double(suspect?.memory ?? 0) / Double(max(now.memory.total, 1)))
@@ -23,14 +23,15 @@ struct MenuBarView: View {
                 flow("Jaringan", "Unduh", now.network.incoming, "Unggah", now.network.outgoing)
                 flow("Disk", "Baca", now.disk.incoming, "Tulis", now.disk.outgoing)
             }
-            apps(frame.list.apps, suspect?.id)
+            .frostHalo()
+            apps(frame.list.apps, suspect?.id).frostHalo()
             footer
         }
         .font(.system(size: 12))
         .padding(16)
         .frame(width: 320)
         .foregroundStyle(Theme.ink.color)
-        .background(LinearGradient(colors: [Theme.current.color, Theme.surface.color], startPoint: .topLeading, endPoint: .center))
+        .background(FrostedGlass())
         .background(VisibilityReader { monitor.setVisible($0, .menu) })
     }
 
@@ -42,7 +43,7 @@ struct MenuBarView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(parts[0]).font(Lettering.title(15, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
                 Text(parts.count > 1 ? parts[1] : verdict.suspect.map { "\(verdict.suspectLabel): \($0.name)" } ?? " ")
-                    .foregroundStyle(Theme.quiet.color).lineLimit(1)
+                    .foregroundStyle(Theme.quietOnFrost.color).lineLimit(1)
             }
         }
         .accessibilityElement(children: .combine)
@@ -54,10 +55,10 @@ struct MenuBarView: View {
             MiniTank(level: level, hot: hot).frame(height: 74)
             HStack(alignment: .top, spacing: 2) {
                 FadingText(text: value, font: Lettering.numeral(27, .heavy), color: Theme.ink, level: level)
-                FadingText(text: unit, font: Lettering.numeral(13, .bold), color: Theme.quiet)
+                FadingText(text: unit, font: Lettering.numeral(13, .bold), color: Theme.quietOnFrost)
             }
-            .fixedSize().frame(height: 24)
-            Text(name).font(.system(size: 11.5, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8).frame(height: 14)
+            .fixedSize().frame(height: 24).frostHalo()
+            Text(name).font(.system(size: 11.5, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8).frame(height: 14).frostHalo()
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
@@ -77,8 +78,8 @@ struct MenuBarView: View {
             HStack(spacing: 0) {
                 ForEach(items, id: \.name) { item in
                     VStack(spacing: 2) {
-                        Lettering.amount(item.amount, 14, ink: item.hot ? Theme.inkHeat.color : Theme.ink.color)
-                        Text(item.name).font(Lettering.note(11)).foregroundStyle(Theme.quiet.color)
+                        Lettering.amount(item.amount, 14, ink: item.hot ? Theme.inkHeat.color : Theme.ink.color, quiet: Theme.quietOnFrost.color)
+                        Text(item.name).font(Lettering.note(11)).foregroundStyle(Theme.quietOnFrost.color)
                     }
                     .lineLimit(1).minimumScaleFactor(0.75)
                     .frame(maxWidth: .infinity)
@@ -86,8 +87,8 @@ struct MenuBarView: View {
                 }
             }
             .padding(.vertical, 8).padding(.horizontal, 4)
-            .background(Theme.glass.color.opacity(0.7), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.grid.color) }
+            .background(Theme.glass.color.opacity(0.45), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.grid.color.opacity(0.8)) }
         }
     }
 
@@ -97,9 +98,9 @@ struct MenuBarView: View {
             ForEach([(first, incoming, Theme.liquid), (second, outgoing, Theme.second)], id: \.0) { name, rate, tint in
                 HStack(spacing: 5) {
                     Capsule().fill(tint.color).frame(width: 4, height: 10)
-                    Text(name).foregroundStyle(Theme.quiet.color)
+                    Text(name).foregroundStyle(Theme.quietOnFrost.color)
                     Spacer(minLength: 2)
-                    Lettering.amount(Format.rate(rate), 12)
+                    Lettering.amount(Format.rate(rate), 12, quiet: Theme.quietOnFrost.color)
                 }
                 .font(.system(size: 11)).lineLimit(1)
             }
@@ -134,11 +135,12 @@ struct MenuBarView: View {
             }
             .buttonStyle(GlassButton())
             HStack {
-                CreditLink("Tirta " + AppInfo.version, AppInfo.releases, help: "Lihat semua versi di GitHub")
+                CreditLink("Tirta " + AppInfo.version, AppInfo.releases, help: "Lihat semua versi di GitHub", tone: Theme.quietOnFrost.color)
                 Spacer()
-                CreditLink("GitHub @" + AppInfo.account, AppInfo.profile, help: "Buka profil GitHub")
+                CreditLink("GitHub @" + AppInfo.account, AppInfo.profile, help: "Buka profil GitHub", tone: Theme.quietOnFrost.color)
             }
             .font(.system(size: 11))
+            .frostHalo()
         }
     }
 
@@ -167,8 +169,8 @@ private struct MiniAppRow: View {
                 .frame(width: 18, height: 18)
                 Text(app.name).fontWeight(isSuspect ? .bold : .medium).lineLimit(1)
                 Spacer(minLength: 4)
-                Lettering.amount(Format.memory(app.memory), 11, ink: Theme.quiet.color)
-                Lettering.amount(Format.percent(app.cpu), 13).frame(width: 40, alignment: .trailing)
+                Lettering.amount(Format.memory(app.memory), 11, ink: Theme.quietOnFrost.color, quiet: Theme.quietOnFrost.color)
+                Lettering.amount(Format.percent(app.cpu), 13, quiet: Theme.quietOnFrost.color).frame(width: 40, alignment: .trailing)
             }
             .padding(.horizontal, 7)
             .frame(height: Self.height)
@@ -191,8 +193,8 @@ private struct GlassButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .padding(.horizontal, 14).frame(height: 28)
-            .background(Theme.glass.color.opacity(configuration.isPressed ? 1 : 0.7), in: Capsule())
-            .overlay { Capsule().strokeBorder(Theme.grid.color) }
+            .background(Theme.glass.color.opacity(configuration.isPressed ? 0.9 : 0.45), in: Capsule())
+            .overlay { Capsule().strokeBorder(Theme.grid.color.opacity(0.8)) }
             .contentShape(Capsule())
     }
 }

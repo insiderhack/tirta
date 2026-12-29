@@ -7,11 +7,11 @@ enum Lettering {
     static func note(_ size: CGFloat, _ weight: Font.Weight = .medium) -> Font { .system(size: size, weight: weight).width(.condensed) }
 
     /// "4,6 GB" menjadi angka tebal dan satuan kecil yang redup, supaya angkanya terbaca lebih dulu.
-    static func amount(_ text: String, _ size: CGFloat, ink: Color = Theme.ink.color) -> Text {
+    static func amount(_ text: String, _ size: CGFloat, ink: Color = Theme.ink.color, quiet: Color = Theme.quiet.color) -> Text {
         let (value, unit) = split(text)
         return Text(value).font(.system(size: size, weight: .bold)).monospacedDigit().foregroundStyle(ink)
             + Text(unit.isEmpty ? "" : (unit == "%" ? unit : "\u{2009}" + unit))
-                .font(.system(size: size * 0.78, weight: .medium)).foregroundStyle(Theme.quiet.color)
+                .font(.system(size: size * 0.78, weight: .medium)).foregroundStyle(quiet)
     }
 
     static func split(_ text: String) -> (value: String, unit: String) {

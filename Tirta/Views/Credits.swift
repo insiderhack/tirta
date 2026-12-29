@@ -51,13 +51,14 @@ struct CreditLink: View {
     var title: String
     var url: URL
     var help: String
+    var tone: Color
     @State private var hovered = false
 
-    init(_ title: String, _ url: URL, help: String) { (self.title, self.url, self.help) = (title, url, help) }
+    init(_ title: String, _ url: URL, help: String, tone: Color = Theme.quiet.color) { (self.title, self.url, self.help, self.tone) = (title, url, help, tone) }
 
     var body: some View {
         Link(destination: url) { Text(title).underline(hovered) }
-            .foregroundStyle(hovered ? Theme.ink.color : Theme.quiet.color)
+            .foregroundStyle(hovered ? Theme.ink.color : tone)
             .onHover { hovered = $0 }
             .help(help)
     }
