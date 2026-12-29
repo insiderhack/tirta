@@ -11,6 +11,9 @@ struct TirtaApp: App {
         }
         .defaultSize(width: 1040, height: 860)
         .windowStyle(.hiddenTitleBar)
+        .commands {
+            CommandGroup(replacing: .appInfo) { Button("Tentang Tirta") { AppInfo.showAbout() } }
+        }
 
         MenuBarExtra {
             MenuBarView(monitor: monitor)

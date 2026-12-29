@@ -129,6 +129,7 @@ flowchart LR
 | `Flow/Plumbing.swift` | Jalur pipa dari tangki sampai pusaran |
 | `Views/Liquid.swift` | Kaca dan air yang dipakai semua gambar Metal |
 | `Views/Lettering.swift` | Gaya huruf |
+| `Views/Credits.swift` | Versi, pembuat, dan tautan GitHub |
 | `Views/MetalAnimationView.swift` | Menjalankan animasi Metal di thread sendiri |
 | `Views/Theme.swift` | Semua warna dan format angka; mulai dari sini untuk mengubah tampilan |
 
@@ -136,7 +137,7 @@ File baru di folder `Tirta/` otomatis masuk ke project.
 
 ## Batasan
 
-- **Baru dijalankan di Mac Intel.** Build untuk Apple Silicon berhasil, tetapi belum dicoba di perangkatnya. Laporan sangat membantu.
+- **Baru dicoba di dua Mac:** iMac Intel dan MacBook Air M4. Laporan dari Mac lain sangat membantu.
 - **Persen CPU dihitung dari seluruh Mac.** Activity Monitor menghitung per thread, jadi angkanya di sana lebih besar.
 - **Proses di luar akun Anda digabung sebagai "Sistem"**, karena rinciannya butuh hak admin.
 - **Tidak bisa masuk Mac App Store.** App Sandbox dimatikan supaya proses lain bisa dibaca, dan pengelompokan per aplikasi memakai fungsi macOS yang tidak didokumentasikan.
@@ -144,7 +145,7 @@ File baru di folder `Tirta/` otomatis masuk ke project.
 
 ## Ikut membantu
 
-Laporan masalah dan pull request dipersilakan. Yang paling dibutuhkan saat ini: hasil uji di Apple Silicon, terjemahan bahasa Inggris, serta suhu dan kipas.
+Laporan masalah dan pull request dipersilakan. Yang paling dibutuhkan saat ini: hasil uji di Mac lain, terjemahan bahasa Inggris, serta suhu dan kipas.
 
 ## Lisensi
 

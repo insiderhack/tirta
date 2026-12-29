@@ -49,6 +49,12 @@ struct MenuBarView: View {
                 Spacer()
                 Button("Keluar") { NSApp.terminate(nil) }
             }
+            HStack {
+                CreditLink("Tirta " + AppInfo.version, AppInfo.releases, help: "Lihat semua versi di GitHub")
+                Spacer()
+                CreditLink("GitHub @" + AppInfo.account, AppInfo.profile, help: "Buka profil GitHub")
+            }
+            .font(.system(size: 11))
         }
         .font(.system(size: 13))
         .padding(18)
