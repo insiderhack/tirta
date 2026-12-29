@@ -25,6 +25,8 @@ struct Verdict {
             title = "Memori hampir habis" + (largest.map { ", terbesar dipakai \($0.name)" } ?? "")
             symbol = "exclamationmark.triangle.fill"
             (suspect, suspectLabel) = (largest, "Pemakai memori terbesar")
+        } else if now.thermal.isThrottling {
+            (title, symbol) = ("Mac Anda kepanasan" + cause, "thermometer.high")
         } else if frame.recentCPU > 0.8 {
             (title, symbol) = ("CPU hampir penuh" + cause, "exclamationmark.triangle.fill")
         } else if now.storage.total > 0, now.storage.fraction > 0.9 {

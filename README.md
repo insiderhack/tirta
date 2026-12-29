@@ -27,6 +27,7 @@ Kebanyakan monitor sistem memberi Anda angka, lalu Anda sendiri yang mencari pen
 - 🫧 **Tangki berisi aplikasi.** Setiap lapisan air adalah satu aplikasi. Puluhan proses Safari digabung menjadi satu "Safari".
 - 🚰 **Pipa dari hulu ke hilir.** Air masuk dari chip, mengisi tangki, mengalir ke panel yang berhubungan, dan berakhir di pusaran.
 - 🌐 **Jaringan dan disk yang hidup.** Air di pipanya bergerak sesuai arah dan derasnya data.
+- 🌡️ **Suhu dan kipas.** Tampil hanya kalau Mac Anda melaporkannya. Tirta hanya membaca, tidak mengatur kipas.
 - 🔢 **Angka yang terisi air.** Tinggi air di dalam angka mengikuti nilainya.
 - 🎯 **Klik untuk menyorot.** Pilih satu aplikasi dan lihat jejaknya di CPU dan memori sekaligus.
 - 🌗 **Terang dan gelap.** Mengikuti tampilan macOS, dengan warna utama yang diuji untuk buta warna.
@@ -129,6 +130,7 @@ flowchart LR
 | `Flow/Plumbing.swift` | Jalur pipa dari tangki sampai pusaran |
 | `Views/Liquid.swift` | Kaca dan air yang dipakai semua gambar Metal |
 | `Views/Lettering.swift` | Gaya huruf |
+| `Views/Plate.swift` | Papan angka di atas tangki |
 | `Views/Credits.swift` | Versi, pembuat, dan tautan GitHub |
 | `Views/MetalAnimationView.swift` | Menjalankan animasi Metal di thread sendiri |
 | `Views/Theme.swift` | Semua warna dan format angka; mulai dari sini untuk mengubah tampilan |

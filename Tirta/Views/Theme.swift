@@ -38,6 +38,7 @@ enum Theme {
     static let focus = Pair(light: 0xF47230, dark: 0xE76624)
     /// Air di dalam angka besar: di antara `liquid` dan `ink`, supaya angkanya tetap terbaca utuh.
     static let inkWater = Pair(light: 0x1C5FAE, dark: 0x6FB1F6)
+    static let inkHeat = Pair(light: 0xC2480C, dark: 0xFF9A5C)
     static let second = Pair(light: 0x00B894, dark: 0x00A888)
 }
 
@@ -58,6 +59,9 @@ enum Format {
     }
 
     static func storage(_ bytes: Int64) -> String { number(Double(bytes) / 1e9, 0) + " GB" }
+
+    static func celsius(_ value: Double) -> String { number(value, 0) + " °C" }
+    static func speed(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0)).locale(locale)) + " rpm" }
 
     static func rate(_ bytes: Double) -> String {
         switch bytes {

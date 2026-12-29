@@ -9,6 +9,7 @@ struct Snapshot: Sendable {
     var network = Throughput()
     var disk = Throughput()
     var storage = StorageUsage()
+    var thermal = ThermalState()
     /// nil bila daftar proses tidak diambil (tidak ada jendela yang terlihat).
     var apps: AppList?
 }
@@ -39,6 +40,25 @@ struct MemoryUsage: Sendable {
 struct Throughput: Sendable {
     var incoming: Double = 0
     var outgoing: Double = 0
+}
+
+struct ThermalState: Sendable {
+    struct Fan: Sendable {
+        /// Putaran per menit; `maximum` 0 bila tidak dilaporkan.
+        var speed: Double, maximum: Double
+    }
+    /// Bagian chip yang paling panas, atau nil bila sensornya tidak terbaca.
+    var celsius: Double?
+    /// Kosong bila Mac tidak punya kipas atau tidak melaporkannya.
+    var fans: [Fan] = []
+    /// macOS sedang memperlambat kerja karena panas.
+    var isThrottling = false
+
+    var fastest: Fan? { fans.max { $0.speed < $1.speed } }
+    var label: String {
+        guard let celsius else { return "" }
+        return isThrottling || celsius >= 90 ? "panas" : celsius >= 70 ? "hangat" : "normal"
+    }
 }
 
 struct StorageUsage: Sendable {

@@ -10,11 +10,12 @@ struct FadingText: NSViewRepresentable {
     var color: Theme.Pair
     /// 0...1, atau nil untuk teks tanpa air.
     var level: Double?
+    var water = Theme.inkWater
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeNSView(context: Context) -> WaterText { WaterText() }
     func updateNSView(_ view: WaterText, context: Context) {
-        view.show(text, font, color.nsColor, level: level, fades: !reduceMotion)
+        view.show(text, font, color.nsColor, level: level, water: water.nsColor, fades: !reduceMotion)
     }
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: WaterText, context: Context) -> CGSize? { nsView.intrinsicContentSize }
 
@@ -25,7 +26,6 @@ struct FadingText: NSViewRepresentable {
         init() {
             super.init(frame: .zero)
             wantsLayer = true
-            wet.textColor = Theme.inkWater.nsColor
             water.wantsLayer = true
             water.clipsToBounds = true
             water.addSubview(wet)
@@ -39,7 +39,7 @@ struct FadingText: NSViewRepresentable {
             NSSize(width: ceil(dry.intrinsicContentSize.width) - 4, height: ceil(dry.font?.capHeight ?? 0))
         }
 
-        func show(_ text: String, _ font: NSFont, _ color: NSColor, level: Double?, fades: Bool) {
+        func show(_ text: String, _ font: NSFont, _ color: NSColor, level: Double?, water tint: NSColor, fades: Bool) {
             let changed = dry.stringValue != text
             if changed, fades, !dry.stringValue.isEmpty {
                 let fade = CATransition()
@@ -49,6 +49,7 @@ struct FadingText: NSViewRepresentable {
                 layer?.add(fade, forKey: "text")
             }
             dry.textColor = color
+            wet.textColor = tint
             for field in [dry, wet] where changed || field.font != font {
                 field.font = font
                 field.stringValue = text

@@ -15,7 +15,7 @@ struct DashboardView: View {
 
         VStack(alignment: .leading, spacing: 0) {
             header(verdict, subject, chosen: chosen != nil, frame)
-            tankArea(tanks, subject?.id, frame.now.memory).padding(.top, 18)
+            tankArea(tanks, subject?.id, frame.now).padding(.top, 18)
             FlowPanels(frame: frame, interval: monitor.interval).frame(height: 224)
             CreditsLine().padding(.horizontal, 2).padding(.top, 7)
         }
@@ -78,11 +78,11 @@ struct DashboardView: View {
                 .font(.system(size: 22, weight: .regular)).foregroundStyle(Theme.quiet.color)
     }
 
-    private func tankArea(_ tanks: [Tank], _ focus: String?, _ memory: MemoryUsage) -> some View {
+    private func tankArea(_ tanks: [Tank], _ focus: String?, _ now: Snapshot) -> some View {
         GeometryReader { area in
             let layout = TankLayout(size: area.size)
             ZStack(alignment: .topLeading) {
-                TankCanvas(tanks: tanks, focus: focus)
+                TankCanvas(tanks: tanks, focus: focus, thermal: now.thermal)
                     .frame(width: area.size.width, height: area.size.height)
                     .accessibilityHidden(true)
                 // Penangkap kursor terpisah, karena kanvas Metal bisa menelan klik.
@@ -96,8 +96,9 @@ struct DashboardView: View {
                         if let layer = layout.layer(at: point, in: tanks), layer.isApp { toggle(layer.id) }
                     }
                 ForEach(Array(tanks.enumerated()), id: \.element.id) { index, tank in
-                    readout(tank, memory, layout.plate(index))
+                    readout(tank, now.memory, layout.plate(index))
                 }
+                cooling(now.thermal, layout)
                 ForEach([0, 50, 100], id: \.self) { mark in
                     Text("\(mark)%").font(Lettering.note(11.5)).monospacedDigit().foregroundStyle(Theme.quiet.color)
                         .frame(width: TankLayout.axis - 12, height: 14, alignment: .trailing)
@@ -113,43 +114,30 @@ struct DashboardView: View {
         }
     }
 
-    /// Isi papan angka: nama, nilai besar dengan satuan kecil, lalu keterangan. Kacanya digambar kanvas tangki.
-    private func readout(_ tank: Tank, _ memory: MemoryUsage, _ plate: CGRect) -> some View {
+    private func readout(_ tank: Tank, _ memory: MemoryUsage, _ rect: CGRect) -> some View {
         let isSwap = tank.id == "Swap"
-        // CPU dan memori paling menonjol, GPU dan penyimpanan di bawahnya, swap sebagai pendamping memori.
-        let size: CGFloat = isSwap ? 25 : ["CPU", "Memori"].contains(tank.id) ? 54 : 43
-        let (value, unit) = Lettering.split(isSwap ? Format.memory(memory.swapUsed) : tank.level.map(Format.percent) ?? "n/a")
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 5) {
-                // Di jendela kecil, papan yang sempit mengutamakan namanya.
-                if plate.width > 110 {
-                    Image(systemName: tank.symbol).font(.system(size: 10.5, weight: .medium)).foregroundStyle(Theme.quiet.color)
-                }
-                Text(tank.id).font(plate.width > 110 ? Lettering.title(12) : .system(size: 11.5, weight: .bold))
-                    .lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .foregroundStyle(tank.isIdle ? Theme.quiet.color : Theme.ink.color)
-            .frame(height: 13)
-            // Persen menggantung di atas seperti pangkat; satuan lain duduk di garis dasar.
-            HStack(alignment: unit == "%" ? .top : .bottom, spacing: unit == "%" ? 3 : 4) {
-                FadingText(text: value, font: Lettering.numeral(size, .heavy), color: tank.isIdle ? Theme.quiet : Theme.ink,
-                           level: tank.isIdle ? nil : tank.level)
-                FadingText(text: unit, font: Lettering.numeral(size * (isSwap ? 0.5 : 0.44), .bold), color: Theme.quiet)
-            }
-            .fixedSize()
-            .frame(height: 38, alignment: .bottomLeading)
-            Text(tank.detail).font(Lettering.note(11.5)).monospacedDigit()
-                .foregroundStyle(Theme.quiet.color)
-                .lineLimit(1).minimumScaleFactor(0.8)
-                .frame(height: 13)
+        return Plate(name: tank.id, symbol: tank.symbol,
+                     amount: isSwap ? Format.memory(memory.swapUsed) : tank.level.map(Format.percent) ?? "n/a",
+                     // CPU dan memori paling menonjol, GPU dan penyimpanan di bawahnya, swap sebagai pendamping memori.
+                     size: isSwap ? 25 : ["CPU", "Memori"].contains(tank.id) ? 54 : 43,
+                     level: tank.isIdle ? nil : tank.level, detail: tank.detail, isIdle: tank.isIdle, rect: rect)
+            .help(isSwap ? "Isi memori yang dipindahkan macOS ke disk. Terisi itu wajar; yang perlu diperhatikan adalah peringatan memori di atas." : "")
+    }
+
+    /// Hanya yang benar-benar dilaporkan Mac ini yang tampil.
+    @ViewBuilder private func cooling(_ thermal: ThermalState, _ layout: TankLayout) -> some View {
+        if let celsius = thermal.celsius {
+            Plate(name: "Suhu", symbol: "thermometer.medium", amount: "\(Int(celsius.rounded()))°", size: 43, level: celsius / 100,
+                  water: thermal.label == "panas" ? Theme.inkHeat : Theme.inkWater, detail: thermal.label, rect: layout.coolingPlate(0))
+                .help("Bagian chip yang paling panas, dalam derajat Celsius. Naik saat bekerja itu wajar; macOS memperlambat Mac sendiri kalau terlalu panas.")
         }
-        .padding(.horizontal, plate.width > 110 ? 11 : 8)
-        .frame(width: plate.width, height: plate.height, alignment: .leading)
-        .contentShape(Rectangle())
-        .help(isSwap ? "Isi memori yang dipindahkan macOS ke disk. Terisi itu wajar; yang perlu diperhatikan adalah peringatan memori di atas." : "")
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(tank.id) \(value) \(unit), \(tank.detail)")
-        .offset(x: plate.minX, y: plate.minY)
+        if let fan = thermal.fastest {
+            let several = thermal.fans.count > 1
+            Plate(name: "Kipas", symbol: "fanblades", amount: Lettering.split(Format.speed(fan.speed)).value, size: 32,
+                  level: fan.maximum > 0 ? fan.speed / fan.maximum : nil,
+                  detail: fan.speed < 1 ? "diam" : several ? "rpm, \(thermal.fans.count) kipas" : "rpm", rect: layout.coolingPlate(1))
+                .help(several ? "Kipas yang berputar paling cepat, dalam putaran per menit." : "Putaran kipas per menit.")
+        }
     }
 
     private func toggle(_ id: String) { pinned = pinned == id ? nil : id }

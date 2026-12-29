@@ -4,7 +4,7 @@ enum TankShader {
     static let source = Liquid.source + """
 
     constant int COLUMNS = \(FluidSimulation.columns);
-    constant float PLATE = \(TankLayout.plate), PLATE_WIDTH = \(TankLayout.plateWidth);
+    constant float PLATE = \(TankLayout.plate), PLATE_WIDTH = \(TankLayout.plateWidth), COOLING = \(TankLayout.coolingWidth);
     constant float SUPPLY = \(TankLayout.supply), PORT = \(TankLayout.port);
 
     constant float CORNER = \(TankLayout.corner);
@@ -22,6 +22,7 @@ enum TankShader {
         float4 link;                                // pipa swap: derasnya, jarak alir; umur data aliran terbaru
         float4 hot;                                 // warna aliran ke CPU dan memori
         float4 second;                              // warna aliran keluar
+        float4 cooling;                             // papan suhu, papan kipas (ada = 1), putaran kipas
         Tank tanks[5];                              // empat utama, lalu swap
     };
     struct Layer { float4 value; float4 color; };   // value.x = batas atas (0...1), value.z = sorotan
@@ -44,12 +45,16 @@ enum TankShader {
     }
     // Papan angka dari kaca, digantung di pipa pemasok dengan dua braket.
     float3 plates(float3 color, constant Scene &s, float2 p, constant Water &water) {
-        for (int t = 0; t < 5; t++) {
-            float middle = s.tanks[t].rect.x + s.tanks[t].rect.z / 2;
-            float2 half_ = float2(max(s.tanks[t].rect.z, PLATE_WIDTH), PLATE - 1) / 2, at = p - float2(middle, 1 + half_.y);
+        for (int t = 0; t < 7; t++) {
+            bool extra = t > 4;                                     // papan suhu dan kipas tidak punya tangki
+            if (extra && s.cooling[t - 5] < 0.5) continue;
+            float width = extra ? COOLING : max(s.tanks[t].rect.z, PLATE_WIDTH);
+            float middle = extra ? s.tanks[0].rect.x + s.tanks[0].rect.z + 8 + (t - 5) * (COOLING + 8) + COOLING / 2
+                                 : s.tanks[t].rect.x + s.tanks[t].rect.z / 2;
+            float2 half_ = float2(width, PLATE - 1) / 2, at = p - float2(middle, 1 + half_.y);
             float d = box(at, half_, 14);
             if (abs(at.x) > half_.x + 9) continue;
-            float solid = s.tanks[t].info.z > 0.5 ? 0.55 : 1.0;     // swap yang tidak terpakai diredupkan
+            float solid = !extra && s.tanks[t].info.z > 0.5 ? 0.55 : 1.0;     // swap yang tidak terpakai diredupkan
             // Pipa berakhir di tengah tangki penyimpanan, jadi braket kanannya ikut bergeser.
             float grip = t == 3 ? abs(at.x + half_.x * 0.38) - half_.x * 0.3 : abs(at.x) - half_.x * 0.55;
             float bracket = box(float2(grip, p.y - (PLATE + SUPPLY) / 2), float2(2.5, (SUPPLY - PLATE) / 2 + 1), 1);
@@ -58,6 +63,13 @@ enum TankShader {
             float2 n = boxNormal(at, half_, 14);
             if (d > 1.5) { color = mix(color, glassShadow(color, d, n), solid); continue; }
             float3 body = clearGlass(p, d, n, 11, s.glass.rgb, water);
+            if (t == 6) {
+                // Baling-baling redup di belakang angkanya, berputar sesuai kecepatan kipas.
+                float2 q = at - float2(half_.x - 22, 2);
+                float r = length(q), blade = cos(atan2(q.y, q.x) * 5 - s.cooling.z * 5 + r * 0.11);
+                float shape = smoothstep(-0.15, 0.25, blade) * smoothstep(26.0, 24.0, r) * smoothstep(4.0, 6.0, r);
+                body = mix(body, s.grid.rgb, max(shape * 0.55, 0.5 * smoothstep(1.2, 0.2, abs(r - 28))));
+            }
             float wide = saturate(at.x / half_.x * 0.5 + 0.5);
             body += 0.06 * smoothstep(4.0, 6.0, p.y) * smoothstep(12.0, 7.0, p.y) * smoothstep(0.02, 0.2, wide) * smoothstep(0.98, 0.7, wide);
             body = glassEdge(body, s.grid.rgb, d, n, 11, 1);

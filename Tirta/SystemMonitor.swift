@@ -9,6 +9,7 @@ private actor Sampler {
     private var network = NetworkSampler()
     private var disk = DiskSampler()
     private var processes = ProcessSampler()
+    private let thermal = ThermalSampler()
     private var storage = StorageUsage()
     private var storageDate = Date.distantPast
 
@@ -19,7 +20,7 @@ private actor Sampler {
             storageDate = .now
         }
         return Snapshot(cpu: cpu.sample(), memory: memory.sample(), gpu: gpu.sample(),
-                        network: network.sample(), disk: disk.sample(), storage: storage,
+                        network: network.sample(), disk: disk.sample(), storage: storage, thermal: thermal.sample(),
                         apps: includeProcesses ? processes.sample() : nil)
     }
 }

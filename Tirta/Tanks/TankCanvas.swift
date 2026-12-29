@@ -6,13 +6,16 @@ import SwiftUI
 struct TankCanvas: NSViewRepresentable {
     var tanks: [Tank]
     var focus: String?
+    var thermal: ThermalState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeNSView(context: Context) -> MetalAnimationView<TankRenderer> { MetalAnimationView() }
 
     func updateNSView(_ view: MetalAnimationView<TankRenderer>, context: Context) {
         let still = reduceMotion
-        view.renderer?.input.withLock { [tanks, focus] in ($0.tanks, $0.focus, $0.still) = (tanks, focus, still) }
+        view.renderer?.input.withLock { [tanks, focus, thermal] in
+            ($0.tanks, $0.focus, $0.thermal, $0.still) = (tanks, focus, thermal, still)
+        }
         view.still = still
     }
 }
@@ -22,6 +25,7 @@ final class TankRenderer: NSObject, SceneRenderer {
     struct Input {
         var tanks: [Tank] = []
         var focus: String?
+        var thermal = ThermalState()
         var still = false
         var surface = Surface()
     }
@@ -29,7 +33,7 @@ final class TankRenderer: NSObject, SceneRenderer {
 
     private struct GPUTank { var rect = SIMD4<Float>(), info = SIMD4<Float>() }
     private struct Scene {
-        var view, surface, glass, grid, liquid, inflow, outflow, travel, link, hot, second: SIMD4<Float>
+        var view, surface, glass, grid, liquid, inflow, outflow, travel, link, hot, second, cooling: SIMD4<Float>
         var tanks: (GPUTank, GPUTank, GPUTank, GPUTank, GPUTank)
     }
     private struct GPULayer { var value, color: SIMD4<Float> }
@@ -53,6 +57,7 @@ final class TankRenderer: NSObject, SceneRenderer {
     private var time: Float = 0
     /// Jarak tempuh air di pipa atas.
     private var travel: Float = 0
+    private var fanAngle: Float = 0
     private var lastTime = CACurrentMediaTime()
 
     init?(device: MTLDevice) {
@@ -140,6 +145,7 @@ final class TankRenderer: NSObject, SceneRenderer {
                           travel: SIMD4(travel, Float(runCount), 0, 0),
                           link: SIMD4(max(fluids[TankLayout.swapIndex].inflow, fluids[TankLayout.swapIndex].outflow), linkTravel, fluids[0].historyShift, 0),
                           hot: accent, second: Theme.second.vector(dark: dark),
+                          cooling: SIMD4(now.thermal.celsius == nil ? 0 : 1, now.thermal.fans.isEmpty ? 0 : 1, fanAngle, 0),
                           tanks: (gpuTanks[0], gpuTanks[1], gpuTanks[2], gpuTanks[3], gpuTanks[4]))
         encoder.setRenderPipelineState(tankPipeline)
         encoder.setFragmentBytes(&scene, length: MemoryLayout<Scene>.stride, index: 0)
@@ -188,6 +194,10 @@ final class TankRenderer: NSObject, SceneRenderer {
         let swap = fluids[TankLayout.swapIndex]
         linkTravel += (swap.outflow - swap.inflow) * 110 * dt
         linkTravel.formTruncatingRemainder(dividingBy: 100_000)
+        if let fan = input.thermal.fastest, fan.speed > 0 {
+            // Diperlambat dari putaran aslinya supaya mata masih bisa mengikutinya.
+            fanAngle = (fanAngle + (1.5 + Float(fan.speed) / 500) * dt).truncatingRemainder(dividingBy: 2 * .pi)
+        }
         travel = (travel + (60 + 130 * inflow) * dt).truncatingRemainder(dividingBy: 100_000)
     }
 }

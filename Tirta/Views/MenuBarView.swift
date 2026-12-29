@@ -17,14 +17,12 @@ struct MenuBarView: View {
                 bar("CPU", now.cpu.total)
                 bar("Memori", now.memory.fraction)
                 if now.memory.swapUsed > 0 {
-                    HStack {
-                        Text("Swap")
-                        Spacer()
-                        Lettering.amount(Format.memory(now.memory.swapUsed), 14)
-                    }
+                    row("Swap", Format.memory(now.memory.swapUsed))
                 }
                 if let gpu = now.gpu { bar("GPU", gpu) }
                 bar("Penyimpanan", now.storage.fraction)
+                if let celsius = now.thermal.celsius { row("Suhu", Format.celsius(celsius)) }
+                if let fan = now.thermal.fastest { row("Kipas", Format.speed(fan.speed)) }
             }
             VStack(alignment: .leading, spacing: 7) {
                 Text("Paling banyak bekerja").font(.system(size: 11.5)).foregroundStyle(Theme.quiet.color)
@@ -62,6 +60,15 @@ struct MenuBarView: View {
         .foregroundStyle(Theme.ink.color)
         .background(Theme.surface.color)
         .background(VisibilityReader { monitor.setVisible($0, .menu) })
+    }
+
+    private func row(_ label: String, _ amount: String) -> some View {
+        HStack {
+            Text(label)
+            Spacer()
+            Lettering.amount(amount, 14)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func bar(_ label: String, _ value: Double) -> some View {

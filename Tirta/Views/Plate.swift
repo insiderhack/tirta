@@ -1,0 +1,54 @@
+import SwiftUI
+
+/// Isi papan angka: nama, nilai besar dengan satuan kecil, lalu keterangan. Kacanya digambar kanvas tangki.
+struct Plate: View {
+    var name: String
+    var symbol: String
+    var amount: String
+    var size: CGFloat
+    /// Tinggi air di dalam angka, 0...1.
+    var level: Double?
+    var water = Theme.inkWater
+    var detail: String
+    var isIdle = false
+    var rect: CGRect
+
+    var body: some View {
+        let isDegree = amount.hasSuffix("°")
+        let (value, unit) = isDegree ? (String(amount.dropLast()), "°") : Lettering.split(amount)
+        let hangs = isDegree || unit == "%"
+        // Di jendela kecil, papan yang sempit mengutamakan namanya.
+        let isWide = rect.width > 110
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 5) {
+                if isWide {
+                    Image(systemName: symbol).font(.system(size: 10.5, weight: .medium)).foregroundStyle(Theme.quiet.color)
+                }
+                Text(name).font(isWide ? Lettering.title(12) : .system(size: 11.5, weight: .bold))
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(isIdle ? Theme.quiet.color : Theme.ink.color)
+            .frame(height: 13)
+            // Persen dan derajat menggantung di atas seperti pangkat; satuan lain duduk di garis dasar.
+            HStack(alignment: hangs ? .top : .bottom, spacing: hangs ? 3 : 4) {
+                FadingText(text: value, font: Lettering.numeral(size, .heavy), color: isIdle ? Theme.quiet : Theme.ink,
+                           level: level, water: water)
+                if !unit.isEmpty {
+                    FadingText(text: unit, font: Lettering.numeral(size * (isDegree ? 0.7 : hangs ? 0.44 : 0.5), .bold), color: Theme.quiet)
+                }
+            }
+            .fixedSize()
+            .frame(height: 38, alignment: .bottomLeading)
+            Text(detail).font(Lettering.note(11.5)).monospacedDigit()
+                .foregroundStyle(Theme.quiet.color)
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .frame(height: 13)
+        }
+        .padding(.horizontal, isWide ? 11 : 8)
+        .frame(width: rect.width, height: rect.height, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(name) \(amount), \(detail)")
+        .offset(x: rect.minX, y: rect.minY)
+    }
+}

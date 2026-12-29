@@ -144,6 +144,12 @@ struct TankLayout {
         return CGRect(x: frames[index].midX - width / 2, y: 1, width: width, height: Self.plate - 1)
     }
 
+    /// Papan suhu dan kipas, di ruang kosong antara papan CPU dan swap.
+    static let coolingWidth: CGFloat = 83
+    func coolingPlate(_ index: Int) -> CGRect {
+        CGRect(x: frames[0].maxX + 8 + CGFloat(index) * (Self.coolingWidth + 8), y: 1, width: Self.coolingWidth, height: Self.plate - 1)
+    }
+
     func layer(at point: CGPoint, in tanks: [Tank]) -> TankLayer? {
         guard let index = frames.firstIndex(where: { $0.contains(point) }), index < tanks.count else { return nil }
         let height = (frames[index].maxY - point.y) / frames[index].height
