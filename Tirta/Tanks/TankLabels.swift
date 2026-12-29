@@ -1,39 +1,205 @@
 import SwiftUI
 
 /// Nama aplikasi di samping tangki, dengan garis penunjuk ke lapisannya.
-struct TankLabels: View {
+///
+/// Gerakannya dijalankan Core Animation, bukan SwiftUI: label meluncur halus tanpa membebani CPU app ini.
+struct TankLabels: NSViewRepresentable {
     static let rowHeight: CGFloat = 30
     var tank: Tank
     var frame: CGRect
     var focus: String?
     var onHover: (String?) -> Void
     var onSelect: (String) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    // Sengaja tanpa animasi: menggerakkan label lebih dari dua kali lipat beban CPU app ini.
-    var body: some View {
-        let rows = place()
-        ForEach(rows, id: \.layer.id) { row in
-            let highlighted = row.layer.id == focus
-            Leader(from: row.anchor, to: row.y)
-                .stroke(highlighted ? Theme.focus.color : Theme.quiet.color.opacity(0.55), lineWidth: highlighted ? 2 : 1)
-                .frame(width: 22, height: frame.maxY)
-                .offset(x: frame.maxX + 1)
-            label(row.layer, highlighted)
-                .frame(width: TankLayout.labels - 26, height: Self.rowHeight, alignment: .leading)
-                .offset(x: frame.maxX + 27, y: row.y - Self.rowHeight / 2)
+    func makeNSView(context: Context) -> LabelColumn { LabelColumn() }
+    func updateNSView(_ view: LabelColumn, context: Context) {
+        view.update(place(), focus: focus, moves: !reduceMotion, onHover: onHover, onSelect: onSelect)
+    }
+
+    /// Label ditaruh sejajar lapisannya, lalu digeser seperlunya supaya tidak bertumpuk.
+    private func place() -> [LabelColumn.Place] {
+        var bottom = tank.layers.reduce(0) { $0 + $1.fraction }
+        var rows = tank.layers.map { layer in
+            let middle = bottom - layer.fraction / 2
+            bottom -= layer.fraction
+            let y = frame.maxY - frame.height * CGFloat(middle)
+            return LabelColumn.Place(layer: layer, anchor: y, y: y)
+        }
+        let half = Self.rowHeight / 2
+        for index in rows.indices {
+            let least = index == 0 ? frame.minY + half : rows[index - 1].y + Self.rowHeight
+            rows[index].y = max(rows[index].y, least)
+        }
+        for index in rows.indices.reversed() {
+            let most = index == rows.count - 1 ? frame.maxY - half + 4 : rows[index + 1].y - Self.rowHeight
+            rows[index].y = min(rows[index].y, most)
+        }
+        // Dibulatkan ke titik penuh supaya teksnya tajam.
+        return rows.map { .init(layer: $0.layer, anchor: $0.anchor.rounded(), y: $0.y.rounded()) }
+    }
+}
+
+final class LabelColumn: NSView {
+    struct Place { var layer: TankLayer, anchor, y: CGFloat }
+    private final class Row {
+        let host: NSHostingView<TankLabelRow>
+        let leader = CAShapeLayer()
+        var place: Place
+        init(host: NSHostingView<TankLabelRow>, place: Place) { (self.host, self.place) = (host, place) }
+    }
+    private static let leaderWidth: CGFloat = 22
+    private var rows: [String: Row] = [:]
+    private var focus: String?
+
+    override var isFlipped: Bool { true }
+
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+    }
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    /// Area kosong diteruskan ke kanvas tangki di bawahnya.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit === self ? nil : hit
+    }
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        rows.values.forEach(paint)
+    }
+
+    func update(_ places: [Place], focus: String?, moves: Bool, onHover: @escaping (String?) -> Void, onSelect: @escaping (String) -> Void) {
+        self.focus = focus
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let current = Set(places.map(\.layer.id))
+        for (id, row) in rows where !current.contains(id) {
+            rows[id] = nil
+            leave(row, moves)
+        }
+        for place in places {
+            let content = TankLabelRow(layer: place.layer, highlighted: place.layer.id == focus, onHover: onHover, onSelect: onSelect)
+            let spot = NSRect(x: Self.leaderWidth, y: place.y - TankLabels.rowHeight / 2,
+                              width: TankLayout.labels - Self.leaderWidth + 4, height: TankLabels.rowHeight)
+            if let row = rows[place.layer.id] {
+                if !row.host.rootView.looksSame(as: content) { row.host.rootView = content }
+                if row.host.frame != spot {
+                    let old = row.host.frame.origin.y
+                    row.host.frame = spot
+                    if moves, old != spot.minY { glide(row.host, by: old - spot.minY) }
+                }
+                if row.place.anchor != place.anchor || row.place.y != place.y {
+                    let from = row.leader.presentation()?.path ?? row.leader.path
+                    row.leader.path = path(place)
+                    if moves { animate(row.leader, "path", from: from, seconds: 0.9) }
+                }
+                row.place = place
+                paint(row)
+            } else {
+                let host = NSHostingView(rootView: content)
+                host.sizingOptions = []
+                host.frame = spot
+                host.wantsLayer = true
+                addSubview(host)
+                let row = Row(host: host, place: place)
+                row.leader.fillColor = nil
+                row.leader.path = path(place)
+                layer?.addSublayer(row.leader)
+                rows[place.layer.id] = row
+                paint(row)
+                if moves {
+                    animate(row.leader, "opacity", from: 0, seconds: 0.45)
+                    if let layer = host.layer { animate(layer, "opacity", from: 0, seconds: 0.45) }
+                }
+            }
+        }
+        CATransaction.commit()
+    }
+
+    /// Posisi sebenarnya langsung berpindah (jadi klik selalu tepat); yang meluncur hanya gambarnya.
+    /// Aditif: gerakan baru menumpuk di atas gerakan yang belum selesai, tanpa sentakan.
+    private func glide(_ view: NSView, by offset: CGFloat) {
+        let motion = CABasicAnimation(keyPath: "position.y")
+        motion.fromValue = offset
+        motion.toValue = 0
+        motion.isAdditive = true
+        motion.duration = 0.9
+        motion.timingFunction = Self.curve
+        view.layer?.add(motion, forKey: nil)
+    }
+
+    private func animate(_ layer: CALayer, _ key: String, from: Any?, seconds: Double) {
+        let motion = CABasicAnimation(keyPath: key)
+        motion.fromValue = from
+        motion.duration = seconds
+        motion.timingFunction = Self.curve
+        layer.add(motion, forKey: key)
+    }
+    private static let curve = CAMediaTimingFunction(controlPoints: 0.3, 0, 0.15, 1)
+
+    private func leave(_ row: Row, _ moves: Bool) {
+        guard moves else { row.leader.removeFromSuperlayer(); row.host.removeFromSuperview(); return }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.3
+            row.host.animator().alphaValue = 0
+        } completionHandler: {
+            row.host.removeFromSuperview()
+            row.leader.removeFromSuperlayer()
+        }
+        row.leader.opacity = 0
+        animate(row.leader, "opacity", from: 1, seconds: 0.3)
+    }
+
+    private func paint(_ row: Row) {
+        let highlighted = row.place.layer.id == focus
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let color = (highlighted ? Theme.focus.nsColor : Theme.quiet.nsColor.withAlphaComponent(0.55)).cgColor
+            let width: CGFloat = highlighted ? 2 : 1
+            guard row.leader.strokeColor != color || row.leader.lineWidth != width else { return }
+            let from = row.leader.strokeColor
+            (row.leader.strokeColor, row.leader.lineWidth) = (color, width)
+            if from != nil { animate(row.leader, "strokeColor", from: from, seconds: 0.25) }
         }
     }
 
-    @ViewBuilder private func label(_ layer: TankLayer, _ highlighted: Bool) -> some View {
+    private func path(_ place: Place) -> CGPath {
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: 0, y: place.anchor))
+        path.addCurve(to: CGPoint(x: Self.leaderWidth, y: place.y),
+                      control1: CGPoint(x: 13, y: place.anchor), control2: CGPoint(x: 9, y: place.y))
+        return path
+    }
+}
+
+struct TankLabelRow: View {
+    var layer: TankLayer
+    var highlighted: Bool
+    var onHover: (String?) -> Void
+    var onSelect: (String) -> Void
+
+    /// Baris yang tidak berubah tidak perlu digambar ulang.
+    func looksSame(as other: TankLabelRow) -> Bool {
+        layer.name == other.layer.name && layer.amount == other.layer.amount && highlighted == other.highlighted
+    }
+
+    var body: some View {
         let content = HStack(spacing: 7) {
-            icon(layer).frame(width: 20, height: 20)
-            Text(layer.name).lineLimit(1).truncationMode(.tail)
+            icon.frame(width: 20, height: 20)
+            Text(layer.name).fontWeight(highlighted ? .bold : .medium).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 4)
-            Text(layer.amount).monospacedDigit().fontWeight(.semibold)
+            Lettering.amount(layer.amount, 13.5, ink: layer.isApp ? Theme.ink.color : Theme.quiet.color).lineLimit(1).fixedSize()
         }
         .font(.system(size: 12.5))
         .foregroundStyle(layer.isApp ? Theme.ink.color : Theme.quiet.color)
-        .frame(maxHeight: .infinity)
+        .padding(.horizontal, 4)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            RoundedRectangle(cornerRadius: 7).fill(Theme.focus.color.opacity(highlighted ? 0.16 : 0))
+                .padding(.vertical, 2)
+                .animation(.easeOut(duration: 0.25), value: highlighted)
+        }
         .contentShape(Rectangle())
 
         if layer.isApp {
@@ -46,48 +212,12 @@ struct TankLabels: View {
         }
     }
 
-    @ViewBuilder private func icon(_ layer: TankLayer) -> some View {
+    @ViewBuilder private var icon: some View {
         switch layer.kind {
         case .app(let path?): Image(nsImage: AppIcons.icon(path)).resizable()
         case .app: Image(systemName: "gearshape")
         case .others: Image(systemName: "square.stack.3d.up")
         default: Image(systemName: "apple.logo")
-        }
-    }
-
-    /// Label ditaruh sejajar lapisannya, lalu digeser seperlunya supaya tidak bertumpuk.
-    private func place() -> [(layer: TankLayer, anchor: CGFloat, y: CGFloat)] {
-        var bottom = tank.layers.reduce(0) { $0 + $1.fraction }
-        var rows = tank.layers.map { layer in
-            let middle = bottom - layer.fraction / 2
-            bottom -= layer.fraction
-            let y = frame.maxY - frame.height * CGFloat(middle)
-            return (layer: layer, anchor: y, y: y)
-        }
-        let half = Self.rowHeight / 2
-        for index in rows.indices {
-            let least = index == 0 ? frame.minY + half : rows[index - 1].y + Self.rowHeight
-            rows[index].y = max(rows[index].y, least)
-        }
-        for index in rows.indices.reversed() {
-            let most = index == rows.count - 1 ? frame.maxY - half + 4 : rows[index + 1].y - Self.rowHeight
-            rows[index].y = min(rows[index].y, most)
-        }
-        // Dibulatkan supaya label tidak bergetar karena perubahan kecil.
-        return rows.map { ($0.layer, ($0.anchor / 3).rounded() * 3, ($0.y / 6).rounded() * 6) }
-    }
-}
-
-private struct Leader: Shape {
-    var from: CGFloat
-    var to: CGFloat
-
-    func path(in rect: CGRect) -> Path {
-        Path {
-            $0.move(to: CGPoint(x: 0, y: from))
-            $0.addLine(to: CGPoint(x: 5, y: from))
-            $0.addLine(to: CGPoint(x: 16, y: to))
-            $0.addLine(to: CGPoint(x: 22, y: to))
         }
     }
 }

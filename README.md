@@ -12,7 +12,7 @@
 ![Swift](https://img.shields.io/badge/SwiftUI%20%2B%20Metal-F47230?logo=swift&logoColor=white)
 ![Tanpa library luar](https://img.shields.io/badge/library%20luar-0-00B894)
 
-<img src="docs/demo.gif" width="832" alt="Demo Tirta: air mengalir ke tangki CPU dan memori saat Xcode sibuk, lalu terbuang ke pusaran saat selesai">
+<img src="docs/demo.gif" width="700" alt="Demo Tirta: air mengalir ke tangki CPU dan memori saat Xcode sibuk, lalu mengalir ke panel di bawahnya dan berakhir di pusaran">
 
 <sub>Gambar di halaman ini memakai data contoh.</sub>
 
@@ -25,8 +25,9 @@
 Kebanyakan monitor sistem memberi Anda angka, lalu Anda sendiri yang mencari penyebabnya. Tirta langsung menyimpulkan dalam satu kalimat, misalnya *"Mac Anda sedang sibuk, terutama karena Xcode"*, lalu menunjukkan buktinya.
 
 - 🫧 **Tangki berisi aplikasi.** Setiap lapisan air adalah satu aplikasi. Puluhan proses Safari digabung menjadi satu "Safari".
-- 🚰 **Pipa yang punya arti.** Air masuk dari chip saat pemakaian naik, dan terbuang ke pusaran saat turun.
-- 🌐 **Jaringan dan disk yang hidup.** Paket data terbang sesuai arah dan derasnya.
+- 🚰 **Pipa dari hulu ke hilir.** Air masuk dari chip, mengisi tangki, mengalir ke panel yang berhubungan, dan berakhir di pusaran.
+- 🌐 **Jaringan dan disk yang hidup.** Air di pipanya bergerak sesuai arah dan derasnya data.
+- 🔢 **Angka yang terisi air.** Tinggi air di dalam angka mengikuti nilainya.
 - 🎯 **Klik untuk menyorot.** Pilih satu aplikasi dan lihat jejaknya di CPU dan memori sekaligus.
 - 🌗 **Terang dan gelap.** Mengikuti tampilan macOS, dengan warna utama yang diuji untuk buta warna.
 - 🪶 **Berhenti saat tidak dilihat.** Animasi mati total ketika jendelanya ditutup.
@@ -39,8 +40,12 @@ Kebanyakan monitor sistem memberi Anda angka, lalu Anda sendiri yang mencari pen
 | Lapisan bergelembung | Aplikasi itu sedang bekerja |
 | Lapisan tenang | Aplikasi itu hanya menempati memori |
 | Warna jingga | Aplikasi yang sedang disorot |
-| Pipa atas mengalir | Pemakaian sedang naik |
-| Pipa bawah dan pusaran | Pemakaian sedang turun |
+| Pipa atas mengalir | Pemakaian sedang naik: jingga ke CPU dan memori, biru ke GPU dan penyimpanan |
+| Tangki CPU → rak thread → riwayat CPU | Beban dikerjakan thread, lalu tercatat |
+| Tangki memori ↔ jaringan | Unduhan (biru) dan unggahan (toska), yang memang lewat memori |
+| Tangki penyimpanan ↔ disk | Baca (biru) dan tulis (toska) |
+| Pipa buang di dasar menuju pusaran | Memori dan GPU yang dilepas, serta riwayat yang sudah lewat |
+| Rak tabung di samping riwayat CPU | Beban setiap thread saat ini, jadi terlihat apakah kerjanya merata |
 | Tangki ramping **Swap** | Isi memori yang dipindahkan ke disk, diukur terhadap RAM |
 | Jaringan dan disk, di atas garis tengah | Masuk ke Mac: unduh, baca |
 | Jaringan dan disk, di bawah garis tengah | Keluar: unggah, tulis |
@@ -94,9 +99,9 @@ Diukur di iMac Intel Core i5-10500T (12 thread), diperbarui tiap 2 detik:
 
 | Kondisi | Pemakaian |
 | --- | --- |
-| Dashboard terbuka | sekitar 11% dari **satu** thread, atau 1% dari seluruh CPU |
+| Dashboard terbuka | sekitar 15% dari **satu** thread, atau 1,3% dari seluruh CPU |
 | Dashboard ditutup | sekitar 0,5% dari satu thread |
-| Memori | 30-40 MB |
+| Memori | 40-50 MB |
 
 ## Di balik layar
 
@@ -120,7 +125,10 @@ flowchart LR
 | `Tanks/TankModel.swift` | Isi dan posisi tangki |
 | `Tanks/FluidSimulation.swift` | Fisika air: gelombang, gelembung, percikan |
 | `Tanks/TankCanvas.swift`, `TankShader.swift` | Menggambar tangki dan pipa (Metal) |
-| `Flow/` | Panel jaringan (pita cahaya) dan disk (matriks sel) |
+| `Flow/` | Riwayat CPU, rak thread, jaringan, dan disk |
+| `Flow/Plumbing.swift` | Jalur pipa dari tangki sampai pusaran |
+| `Views/Liquid.swift` | Kaca dan air yang dipakai semua gambar Metal |
+| `Views/Lettering.swift` | Gaya huruf |
 | `Views/MetalAnimationView.swift` | Menjalankan animasi Metal di thread sendiri |
 | `Views/Theme.swift` | Semua warna dan format angka; mulai dari sini untuk mengubah tampilan |
 

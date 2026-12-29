@@ -6,12 +6,13 @@ enum Theme {
     struct Pair {
         var light: UInt32, dark: UInt32
 
-        var color: Color {
-            Color(nsColor: NSColor(name: nil) { appearance in
+        var color: Color { Color(nsColor: nsColor) }
+        var nsColor: NSColor {
+            NSColor(name: nil) { appearance in
                 let hex = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? self.dark : self.light
                 let rgb = Self.components(hex)
                 return NSColor(srgbRed: CGFloat(rgb.x), green: CGFloat(rgb.y), blue: CGFloat(rgb.z), alpha: 1)
-            })
+            }
         }
         func vector(dark isDark: Bool) -> SIMD4<Float> { SIMD4(Self.components(isDark ? dark : light), 1) }
 
@@ -21,8 +22,11 @@ enum Theme {
     }
 
     static let surface = Pair(light: 0xEDF1F5, dark: 0x141A22)
+    /// Arus terang dan bagian teduh di latar; keduanya dekat dengan `surface` supaya teks tetap terbaca.
+    static let current = Pair(light: 0xCFE3F7, dark: 0x1A3048)
+    static let shade = Pair(light: 0xF8FAFC, dark: 0x0E131A)
     static let glass = Pair(light: 0xDCE3EB, dark: 0x1E2732)
-    static let grid = Pair(light: 0xCBD4DE, dark: 0x2B3643)
+    static let grid = Pair(light: 0xBFCBD8, dark: 0x344254)
     static let ink = Pair(light: 0x12202E, dark: 0xEEF3F8)
     static let quiet = Pair(light: 0x536373, dark: 0x9BA9B8)
 
@@ -30,8 +34,10 @@ enum Theme {
     static let liquidAlternate = Pair(light: 0x4B95E8, dark: 0x2672C6)
     static let others = Pair(light: 0x9BBFE6, dark: 0x2F527A)
     static let system = Pair(light: 0xA3AFBC, dark: 0x4B5866)
-    /// Hanya untuk aplikasi yang sedang disorot.
+    /// Aplikasi yang sedang disorot, dan aliran beban ke CPU dan memori.
     static let focus = Pair(light: 0xF47230, dark: 0xE76624)
+    /// Air di dalam angka besar: di antara `liquid` dan `ink`, supaya angkanya tetap terbaca utuh.
+    static let inkWater = Pair(light: 0x1C5FAE, dark: 0x6FB1F6)
     static let second = Pair(light: 0x00B894, dark: 0x00A888)
 }
 

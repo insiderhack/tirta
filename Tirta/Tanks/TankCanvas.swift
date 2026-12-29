@@ -23,18 +23,17 @@ final class TankRenderer: NSObject, SceneRenderer {
         var tanks: [Tank] = []
         var focus: String?
         var still = false
-        var size = CGSize.zero
-        var dark = true
+        var surface = Surface()
     }
     let input = OSAllocatedUnfairLock(uncheckedState: Input())
 
     private struct GPUTank { var rect = SIMD4<Float>(), info = SIMD4<Float>() }
     private struct Scene {
-        var view, surface, glass, grid, liquid, inflow, outflow, travel, link: SIMD4<Float>
+        var view, surface, glass, grid, liquid, inflow, outflow, travel, link, hot, second: SIMD4<Float>
         var tanks: (GPUTank, GPUTank, GPUTank, GPUTank, GPUTank)
     }
     private struct GPULayer { var value, color: SIMD4<Float> }
-    private struct Sprite { var place, color: SIMD4<Float> }
+    private struct Sprite { var place, color: SIMD4<Float>, motion = SIMD4<Float>() }
     private static let maxSprites = 480
 
     private let queue: MTLCommandQueue
@@ -52,8 +51,8 @@ final class TankRenderer: NSObject, SceneRenderer {
     /// Jarak tempuh air di pipa swap; negatif berarti menuju swap.
     private var linkTravel: Float = 0
     private var time: Float = 0
-    /// Jarak tempuh air di pipa atas, pipa bawah, dan putaran pusaran.
-    private var travel = SIMD3<Float>()
+    /// Jarak tempuh air di pipa atas.
+    private var travel: Float = 0
     private var lastTime = CACurrentMediaTime()
 
     init?(device: MTLDevice) {
@@ -84,17 +83,16 @@ final class TankRenderer: NSObject, SceneRenderer {
         self.queue = queue
     }
 
-    func resize(to size: CGSize, dark: Bool) {
-        input.withLock { ($0.size, $0.dark) = (size, dark) }
-    }
+    func place(on surface: Surface) { input.withLock { $0.surface = surface } }
 
     func metalDisplayLink(_ link: CAMetalDisplayLink, needsUpdate update: CAMetalDisplayLink.Update) {
-        autoreleasepool { draw(update.drawable) }
+        autoreleasepool { draw(update.drawable, at: update.targetPresentationTimestamp) }
     }
 
-    private func draw(_ drawable: CAMetalDrawable) {
+    /// `moment` = saat gambar ini benar-benar tampil di layar, jadi jarak geraknya rata di setiap frame.
+    private func draw(_ drawable: CAMetalDrawable, at moment: CFTimeInterval) {
         let now = input.withLockUnchecked { $0 }
-        let size = now.size, dark = now.dark
+        let size = now.surface.size, dark = now.surface.dark
         guard now.tanks.count == fluids.count, size.width > 0, let commands = queue.makeCommandBuffer() else { return }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture
@@ -102,15 +100,15 @@ final class TankRenderer: NSObject, SceneRenderer {
         pass.colorAttachments[0].storeAction = .store
         guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
         let frames = TankLayout(size: size).frames
-        advance(now, frames)
+        advance(now, frames, moment)
 
         let accent = Theme.focus.vector(dark: dark)
-        var layers: [GPULayer] = [], heights: [Float] = [], gpuTanks: [GPUTank] = []
+        var layers: [GPULayer] = [], heights: [Float] = [], flows: [Float] = [], gpuTanks: [GPUTank] = []
         var sprites: [Sprite] = []
         for (index, fluid) in fluids.enumerated() {
             let frame = frames[index], height = Float(frame.height)
             gpuTanks.append(GPUTank(rect: SIMD4(Float(frame.minX), Float(frame.minY), Float(frame.width), height),
-                                    info: SIMD4(Float(layers.count), Float(fluid.layers.count), now.tanks[index].isIdle ? 1 : 0, 0)))
+                                    info: SIMD4(Float(layers.count), Float(fluid.layers.count), now.tanks[index].isIdle ? 1 : 0, fluid.landing)))
             var crown = Theme.liquid.vector(dark: dark)
             // Data tersusun dari permukaan ke dasar; shader membaca dari dasar.
             for (order, layer) in fluid.layers.enumerated().reversed() {
@@ -119,28 +117,38 @@ final class TankRenderer: NSObject, SceneRenderer {
                 layers.append(GPULayer(value: SIMD4(layer.top / height, 0, layer.focus.value, 0), color: crown))
             }
             heights += fluid.heights
+            if index < 4 { flows += fluid.history }
             for particle in fluid.particles where sprites.count < Self.maxSprites {
                 let look = fluid.appearance(of: particle)
                 let sway = particle.kind == .drop ? 0 : fluid.sway(x: particle.x, y: particle.y)
                 let kind: Float = switch particle.kind { case .bubble: 0; case .pop: 1; case .drop: 2 }
                 sprites.append(Sprite(place: SIMD4(Float(frame.minX) + particle.x,
                                                    Float(frame.maxY) - particle.y - sway, look.radius, look.alpha),
-                                      color: SIMD4(crown.x, crown.y, crown.z, kind)))
+                                      color: SIMD4(crown.x, crown.y, crown.z, kind),
+                                      motion: SIMD4(particle.velocity.x, -particle.velocity.y, 0, 0)))
             }
         }
 
         let scale = Float(drawable.texture.width) / Float(max(size.width, 1))
+        var runs = Plumbing.shared.withLock { $0 }
+        let runCount = runs.count
+        if runs.isEmpty { runs = [PipeRun()] }
         var scene = Scene(view: SIMD4(scale, time, Float(size.width), Float(size.height)),
                           surface: Theme.surface.vector(dark: dark), glass: Theme.glass.vector(dark: dark),
                           grid: Theme.grid.vector(dark: dark), liquid: Theme.liquid.vector(dark: dark),
                           inflow: SIMD4(fluids.prefix(4).map(\.inflow)), outflow: SIMD4(fluids.prefix(4).map(\.outflow)),
-                          travel: SIMD4(travel, 0),
-                          link: SIMD4(max(fluids[TankLayout.swapIndex].inflow, fluids[TankLayout.swapIndex].outflow), linkTravel, 0, 0),
+                          travel: SIMD4(travel, Float(runCount), 0, 0),
+                          link: SIMD4(max(fluids[TankLayout.swapIndex].inflow, fluids[TankLayout.swapIndex].outflow), linkTravel, fluids[0].historyShift, 0),
+                          hot: accent, second: Theme.second.vector(dark: dark),
                           tanks: (gpuTanks[0], gpuTanks[1], gpuTanks[2], gpuTanks[3], gpuTanks[4]))
         encoder.setRenderPipelineState(tankPipeline)
         encoder.setFragmentBytes(&scene, length: MemoryLayout<Scene>.stride, index: 0)
         encoder.setFragmentBytes(&layers, length: MemoryLayout<GPULayer>.stride * layers.count, index: 1)
         encoder.setFragmentBytes(&heights, length: MemoryLayout<Float>.stride * heights.count, index: 2)
+        var water = Backdrop.Water(now.surface, time: moment, still: now.still)
+        encoder.setFragmentBytes(&water, length: MemoryLayout<Backdrop.Water>.stride, index: 3)
+        encoder.setFragmentBytes(&flows, length: MemoryLayout<Float>.stride * flows.count, index: 4)
+        encoder.setFragmentBytes(&runs, length: MemoryLayout<PipeRun>.stride * runs.count, index: 5)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         if !sprites.isEmpty {
             frameIndex = (frameIndex + 1) % spriteBuffers.count
@@ -165,22 +173,21 @@ final class TankRenderer: NSObject, SceneRenderer {
         }
     }
 
-    private func advance(_ input: Input, _ frames: [CGRect]) {
-        let now = CACurrentMediaTime()
-        let dt = Float(min(max(now - lastTime, 0.001), 0.05))
-        lastTime = now
+    private func advance(_ input: Input, _ frames: [CGRect], _ moment: CFTimeInterval) {
+        let dt = Float(min(max(moment - lastTime, 0.001), 0.05))
+        lastTime = moment
         for index in fluids.indices {
-            fluids[index].step(input.tanks[index], focus: input.focus, size: frames[index].size, still: input.still, dt)
+            fluids[index].step(input.tanks[index], focus: input.focus, size: frames[index].size, still: input.still,
+                               reach: Float(frames[index].midX) - TankLayout.port, dt)
         }
+        let released = SIMD3(fluids[0].outflow, fluids[1].outflow, fluids[2].outflow)
+        Plumbing.released.withLock { $0 = released }
         guard !input.still else { return }
         time = (time + dt).truncatingRemainder(dividingBy: 3600)
-        let inflow = fluids.prefix(4).map(\.inflow).max() ?? 0, outflow = fluids.prefix(4).map(\.outflow).max() ?? 0
+        let inflow = fluids.prefix(4).map(\.inflow).max() ?? 0
         let swap = fluids[TankLayout.swapIndex]
         linkTravel += (swap.outflow - swap.inflow) * 110 * dt
         linkTravel.formTruncatingRemainder(dividingBy: 100_000)
-        travel += SIMD3(60 + 130 * inflow, 60 + 130 * outflow, 0.4 + 9 * outflow) * dt
-        if travel.x > 100_000 { travel.x = 0 }
-        if travel.y > 100_000 { travel.y = 0 }
-        travel.z.formTruncatingRemainder(dividingBy: 2 * .pi)
+        travel = (travel + (60 + 130 * inflow) * dt).truncatingRemainder(dividingBy: 100_000)
     }
 }

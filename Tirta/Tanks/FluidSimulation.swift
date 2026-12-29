@@ -1,6 +1,19 @@
 import Foundation
 import simd
 
+/// Air yang jatuh dari mulut pipa. Angkanya dipakai bersama oleh simulasi dan shader supaya keduanya selalu cocok.
+enum Fall {
+    static let speed: Float = 170, gravity: Float = 1300
+    /// Laju ujung air di dalam pipa, titik per detik.
+    static let pipeSpeed: Float = 2200
+    static let samples = 60, rate: Float = 50
+
+    /// Lama jatuh sejauh `distance` titik.
+    static func time(_ distance: Float) -> Float {
+        ((speed * speed + 2 * gravity * max(distance, 0)).squareRoot() - speed) / gravity
+    }
+}
+
 /// Fisika satu tangki: isi yang bergerak halus, permukaan yang merambat, gelembung, dan percikan.
 /// Satuan panjang adalah titik layar, y dihitung dari dasar tangki ke atas.
 struct FluidSimulation {
@@ -53,36 +66,86 @@ struct FluidSimulation {
     /// 0...1: seberapa deras pipa masuk dan pipa buang.
     private(set) var inflow: Float = 0
     private(set) var outflow: Float = 0
+    /// Riwayat derasnya pipa masuk, terbaru di depan. Dari sini shader tahu air mana yang sudah sampai di mana.
+    private(set) var history = [Float](repeating: 0, count: Fall.samples)
+    /// Umur data terbaru di `history`, dalam satuan data.
+    private(set) var historyShift: Float = 0
+    /// Derasnya air yang sedang menyentuh permukaan.
+    private(set) var landing: Float = 0
+    /// Isi yang ditampilkan menunggu air sampai; `source` langsung mengikuti data dan menentukan derasnya pipa.
+    private var shown: Tank?
+    private var latest: Tank?
+    private var due: Float = 0
+    private var source = Spring(value: 0)
+    private var tankHeight: Float = 1
     private var speeds = [Float](repeating: 0, count: columns)
     private var width: Float = 1
     private var isFirst = true
 
     var level: Float { layers.first?.top ?? 0 }
 
-    mutating func step(_ tank: Tank, focus: String?, size: CGSize, still: Bool, _ dt: Float) {
+    mutating func step(_ tank: Tank, focus: String?, size: CGSize, still: Bool, reach: Float = 0, _ dt: Float) {
         width = Float(size.width)
         let height = Float(size.height)
-        let oldFill = layers.reduce(0) { $0 + $1.fraction.value }
-        moveLayers(tank, focus, height, still, dt)
+        tankHeight = height
+        // Jarak waktu dari chip ke permukaan air.
+        let journey = hasNozzle ? reach / Fall.pipeSpeed + Fall.time(height - level) : 0
+        moveLayers(still ? tank : arrived(tank, after: journey, dt), focus, height, still, dt)
         guard !still else {
-            (particles, inflow, outflow) = ([], 0, 0)
+            (particles, inflow, outflow, landing) = ([], 0, 0, 0)
+            for index in history.indices { history[index] = 0 }
             for index in heights.indices { (heights[index], speeds[index]) = (0, 0) }
             return
         }
 
         // Kecepatan isi per detik menentukan pipa mana yang mengalir. Perubahan sangat kecil diabaikan.
-        let rate = dt > 0 ? (layers.reduce(0) { $0 + $1.fraction.value } - oldFill) / dt : 0
+        let oldFill = source.value
+        source.step(to: tank.layers.reduce(0) { $0 + Float($1.fraction) }, stiffness: 3.2, dt)
+        let rate = dt > 0 ? (source.value - oldFill) / dt : 0
         // Naik 1% per detik hanya menetes; 15% per detik mengucur penuh.
         func flow(_ value: Float) -> Float { pow(simd_smoothstep(0.004, 0.15, value * gain), 0.6) }
-        func ease(_ now: Float, _ goal: Float) -> Float { now + (goal - now) * (1 - exp(-dt * (goal > now ? 7 : 1.8))) }
+        func ease(_ now: Float, _ goal: Float) -> Float { now + (goal - now) * (1 - exp(-dt * (goal > now ? 16 : 2.4))) }
         // Saat app baru dibuka tangki terisi dari nol; itu bukan kenaikan beban.
         inflow = ease(inflow, isFirst ? 0 : flow(rate))
         outflow = ease(outflow, isFirst ? 0 : flow(-rate))
         if isFirst, !tank.layers.isEmpty, abs(rate) < 0.002, oldFill > 0.001 { isFirst = false }
 
+        historyShift += dt * Fall.rate
+        while historyShift >= 1 {
+            historyShift -= 1
+            history.removeLast()
+            history.insert(inflow, at: 0)
+        }
+        let before = landing
+        landing = hasNozzle ? past(journey) : 0
+        // Sentuhan pertama: cipratan mahkota ke dua sisi.
+        if before < 0.12, landing >= 0.12 { for _ in 0..<12 { splash(1) } }
+
         ripple(dt)
         spawn(dt)
         moveParticles(dt)
+    }
+
+    /// Derasnya pipa `lag` detik yang lalu.
+    private func past(_ lag: Float) -> Float {
+        let place = min(max(lag * Fall.rate - historyShift, 0), Float(Fall.samples) - 1.001)
+        return simd_mix(history[Int(place)], history[Int(place) + 1], place - Float(Int(place)))
+    }
+
+    /// Kenaikan baru ditampilkan setelah airnya jatuh sampai ke permukaan. Penurunan langsung ditampilkan.
+    private mutating func arrived(_ tank: Tank, after journey: Float, _ dt: Float) -> Tank {
+        func total(_ tank: Tank?) -> Double { tank?.layers.reduce(0) { $0 + $1.fraction } ?? 0 }
+        func same(_ a: Tank, _ b: Tank) -> Bool {
+            a.layers.count == b.layers.count && zip(a.layers, b.layers).allSatisfy { $0.id == $1.id && $0.fraction == $1.fraction }
+        }
+        due -= dt
+        if latest.map({ !same($0, tank) }) ?? true {
+            // Data baru saat air masih jatuh tidak mengulang waktu tunggunya.
+            due = !isFirst && total(tank) > total(shown) + 0.004 ? (due > 0 ? min(due, journey) : journey) : 0
+            latest = tank
+        }
+        if due <= 0 || shown == nil { shown = tank }
+        return shown ?? tank
     }
 
     func height(at x: Float) -> Float {
@@ -132,7 +195,7 @@ struct FluidSimulation {
     private mutating func ripple(_ dt: Float) {
         let count = Self.columns, center = Float(count - 1) / 2
         let steps = max(Int((dt * 100).rounded(.up)), 1), h = dt / Float(steps)
-        let push = hasNozzle ? inflow * 260 : 0, pull = hasNozzle ? outflow * 120 : 0
+        let push = landing * 300, pull = hasNozzle ? outflow * 120 : 0
         let limit = min(level * 0.5, 11)
         heights.withUnsafeMutableBufferPointer { y in
             speeds.withUnsafeMutableBufferPointer { v in
@@ -180,12 +243,28 @@ struct FluidSimulation {
             }
         }
         // Percikan di titik jatuhnya air.
-        if hasNozzle, inflow > 0.2, Float.random(in: 0...1) < inflow * 26 * dt, particles.count < 120 {
-            var drop = Particle(kind: .drop, layer: "", x: width / 2 + .random(in: -5...5), y: level + 2,
-                                radius: .random(in: 0.9...2.1))
-            drop.velocity = SIMD2(.random(in: -55...55), .random(in: 60...150) * (0.5 + inflow / 2))
-            particles.append(drop)
+        guard landing > 0.06 else { return }
+        if Float.random(in: 0...1) < (6 + 44 * landing) * dt { splash(landing) }
+        // Udara yang ikut terseret masuk, terdorong ke bawah lalu naik lagi.
+        if let top = layers.first, top.top - top.bottom > 16, particles.count < 150,
+           Float.random(in: 0...1) < 24 * landing * dt {
+            var bubble = Particle(kind: .bubble, layer: top.id, x: width / 2 + .random(in: -5...5), y: level - 9,
+                                  radius: 0.9 + 2.4 * pow(.random(in: 0...1), 2))
+            bubble.velocity = SIMD2(.random(in: -38...38), -.random(in: 70...210) * (0.4 + 0.6 * landing))
+            particles.append(bubble)
         }
+    }
+
+    /// Satu butir cipratan yang terlempar ke samping atas.
+    private mutating func splash(_ strength: Float) {
+        guard particles.count < 170, level > 1 else { return }
+        let side: Float = Bool.random() ? 1 : -1, force = 0.45 + 0.55 * strength
+        var drop = Particle(kind: .drop, layer: "", x: width / 2 + side * .random(in: 3...8), y: level + 1,
+                            radius: 1.0 + 2.1 * pow(.random(in: 0...1), 2.2))
+        // Butir kecil terlempar lebih jauh.
+        let light = 1.28 - drop.radius * 0.17
+        drop.velocity = SIMD2(side * .random(in: 18...105), .random(in: 70...205)) * force * light
+        particles.append(drop)
     }
 
     private mutating func moveParticles(_ dt: Float) {
@@ -204,8 +283,10 @@ struct FluidSimulation {
                 p.velocity.y += (rise - p.velocity.y) * (1 - exp(-dt * 3.5))
                 let wobble = cos(p.age * (5.2 - p.radius * 0.35) + p.phase) * (3 + p.radius * 1.9)
                 let suction = (width / 2 - p.x) * outflow * 0.5
-                p.x += (wobble + suction) * dt
+                p.velocity.x *= exp(-dt * 3)
+                p.x += (wobble + suction + p.velocity.x) * dt
                 p.y += p.velocity.y * dt
+                if p.y < layer.bottom + p.radius + 1 { p.y = layer.bottom + p.radius + 1; p.velocity.y = max(p.velocity.y, 0) }
                 p.x = min(max(p.x, p.radius + 1), width - p.radius - 1)
                 if p.y + p.radius * 0.6 >= layer.top {
                     if layer.top >= surface - 0.5 {
@@ -219,9 +300,10 @@ struct FluidSimulation {
                 p.y = surface
                 if p.age > 0.22 { p.age = 99 }
             case .drop:
-                p.velocity.y -= 420 * dt
+                p.velocity.y -= 560 * dt
                 p.x += p.velocity.x * dt
                 p.y += p.velocity.y * dt
+                if p.y > tankHeight - 4 { p.y = tankHeight - 4; p.velocity.y = min(p.velocity.y, 0) }
                 if p.x < 3 || p.x > width - 3 { p.velocity.x *= -0.4; p.x = min(max(p.x, 3), width - 3) }
                 if p.y < surface, p.velocity.y < 0 { hits.append((p.x, -p.radius * 9)); p.age = 99 }
             }

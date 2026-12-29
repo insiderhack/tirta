@@ -4,6 +4,7 @@ import SwiftUI
 
 struct FlowCanvas: NSViewRepresentable {
     var channels: [FlowPanels.Channel]
+    var threads: [Double]
     var samples: Int
     var interval: Double
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -11,10 +12,11 @@ struct FlowCanvas: NSViewRepresentable {
     func makeNSView(context: Context) -> MetalAnimationView<FlowRenderer> { MetalAnimationView() }
 
     func updateNSView(_ view: MetalAnimationView<FlowRenderer>, context: Context) {
-        let series = channels.flatMap { [$0.incoming.values, $0.outgoing.values] }
+        let series = channels.flatMap { [$0.incoming.values] + ($0.outgoing.map { [$0.values] } ?? []) }
         let scales = channels.map { Float($0.scale) }
         let still = reduceMotion
-        view.renderer?.input.withLock { [samples, interval] in
+        view.renderer?.input.withLock { [threads, samples, interval] in
+            $0.threads = threads
             ($0.series, $0.scales, $0.samples, $0.interval, $0.still) = (series, scales, samples, interval, still)
         }
         view.still = still
@@ -23,31 +25,34 @@ struct FlowCanvas: NSViewRepresentable {
 
 final class FlowRenderer: NSObject, SceneRenderer {
     struct Input {
-        /// Unduh, unggah, baca, tulis; dari yang terlama ke terbaru.
+        /// CPU, unduh, unggah, baca, tulis; dari yang terlama ke terbaru.
         var series: [[Double]] = []
         var scales: [Float] = []
+        /// Beban setiap thread CPU saat ini, 0...1.
+        var threads: [Double] = []
         var samples = 0
         var interval = 2.0
         var still = false
-        var size = CGSize.zero
-        var dark = true
+        var surface = Surface()
     }
     let input = OSAllocatedUnfairLock(uncheckedState: Input())
 
     private struct Scene {
         var view, surface, glass, grid, first, second: SIMD4<Float>
-        /// level = derasnya saat ini, travel = jarak tempuh paket, masing-masing per seri.
-        var level, travel, timing, plots: SIMD4<Float>
+        /// level = derasnya saat ini, travel = jarak tempuh air, masing-masing per seri.
+        var level, travel, timing, lefts, widths, place, sink, rack, peak: SIMD4<Float>
     }
 
     private let queue: MTLCommandQueue
     private let pipeline: MTLRenderPipelineState
     private var level = SIMD4<Float>()
     private var travel = SIMD4<Float>()
-    private var scales = SIMD2<Float>(repeating: 1)
+    private var flows = Plumbing.Flows()
+    private var plumbing = Plumbing()
+    private var threads: [Float] = []
+    private var scales = SIMD3<Float>(repeating: 1)
     private var time: Float = 0
-    private var seen = -1
-    private var arrival = CACurrentMediaTime()
+    private var clock = SampleClock()
     private var lastTime = CACurrentMediaTime()
 
     init?(device: MTLDevice) {
@@ -66,24 +71,23 @@ final class FlowRenderer: NSObject, SceneRenderer {
         self.queue = queue
     }
 
-    func resize(to size: CGSize, dark: Bool) {
-        input.withLock { ($0.size, $0.dark) = (size, dark) }
-    }
+    func place(on surface: Surface) { input.withLock { $0.surface = surface } }
 
     func metalDisplayLink(_ link: CAMetalDisplayLink, needsUpdate update: CAMetalDisplayLink.Update) {
-        autoreleasepool { draw(update.drawable) }
+        autoreleasepool { draw(update.drawable, at: update.targetPresentationTimestamp) }
     }
 
-    private func draw(_ drawable: CAMetalDrawable) {
+    /// `moment` = saat gambar ini benar-benar tampil di layar, jadi jarak geraknya rata di setiap frame.
+    private func draw(_ drawable: CAMetalDrawable, at moment: CFTimeInterval) {
         let input = input.withLockUnchecked { $0 }
-        guard input.series.count == 4, input.size.width > 0, let commands = queue.makeCommandBuffer() else { return }
-        let slide = advance(input)
+        guard input.series.count == 5, input.surface.size.width > 0, let commands = queue.makeCommandBuffer() else { return }
+        let slide = advance(input, moment)
 
         // Indeks 0 = data terbaru; -1 menandai waktu sebelum app dibuka.
         var values: [Float] = []
-        values.reserveCapacity(4 * Frame.capacity)
+        values.reserveCapacity(5 * Frame.capacity)
         for (index, series) in input.series.enumerated() {
-            let scale = scales[index / 2]
+            let scale = scales[(index + 1) / 2]
             for age in 0..<Frame.capacity {
                 let position = series.count - 1 - age
                 values.append(position >= 0 ? min(Float(series[position]) / scale, 1) : -1)
@@ -95,42 +99,102 @@ final class FlowRenderer: NSObject, SceneRenderer {
         pass.colorAttachments[0].loadAction = .dontCare
         pass.colorAttachments[0].storeAction = .store
         guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
-        let layout = FlowLayout(size: input.size), dark = input.dark
+        let layout = FlowLayout(size: input.surface.size), dark = input.surface.dark
+        var (runs, drained) = plumbing.runs(layout, width: input.surface.size.width, flows, live: travel)
+        Plumbing.shared.withLock { [runs] in $0 = runs }
+        let sink = Plumbing.sink(layout, input.surface.size.width)
         var scene = Scene(
-            view: SIMD4(Float(drawable.texture.width) / Float(input.size.width), time, Float(input.size.width), Float(input.size.height)),
+            view: SIMD4(Float(drawable.texture.width) / Float(input.surface.size.width), time, Float(input.surface.size.width), Float(input.surface.size.height)),
             surface: Theme.surface.vector(dark: dark), glass: Theme.glass.vector(dark: dark), grid: Theme.grid.vector(dark: dark),
             first: Theme.liquid.vector(dark: dark), second: Theme.second.vector(dark: dark),
-            level: level, travel: travel, timing: SIMD4(slide, Float(input.samples % 1024), Float(FlowLayout.live), 0),
-            plots: SIMD4(Float(layout.plots[0].minX), Float(layout.plots[0].width),
-                         Float(layout.plots[1].minX), Float(layout.plots[1].width)))
+            level: level, travel: travel, timing: SIMD4(slide, Float(input.samples % 1024), Float(FlowLayout.live), Float(runs.count)),
+            lefts: SIMD4(layout.plots.map { Float($0.minX) } + [0]), widths: SIMD4(layout.plots.map { Float($0.width) } + [0]),
+            place: SIMD4(Float(layout.plots[0].minY), Float(layout.plots[0].height), plumbing.cpuTravel, flows.cpu),
+            sink: SIMD4(Float(sink.x), Float(sink.y), plumbing.spin, drained.max()),
+            rack: SIMD4(Float(layout.rack.minX), Float(layout.rack.width), Float(threads.count), threads.count > 14 ? 2 : 1),
+            peak: peak(input.series[0]))
         encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentBytes(&scene, length: MemoryLayout<Scene>.stride, index: 0)
         encoder.setFragmentBytes(&values, length: MemoryLayout<Float>.stride * values.count, index: 1)
+        var water = Backdrop.Water(input.surface, time: moment, still: input.still)
+        encoder.setFragmentBytes(&water, length: MemoryLayout<Backdrop.Water>.stride, index: 2)
+        var loads = threads.isEmpty ? [0] : threads
+        encoder.setFragmentBytes(&loads, length: MemoryLayout<Float>.stride * loads.count, index: 3)
+        encoder.setFragmentBytes(&runs, length: MemoryLayout<PipeRun>.stride * runs.count, index: 4)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
         commands.present(drawable)
         commands.commit()
     }
 
-    /// Mengembalikan pergeseran 0...1 kolom sejak data terakhir datang.
-    private func advance(_ input: Input) -> Float {
-        let now = CACurrentMediaTime()
-        let dt = Float(min(max(now - lastTime, 0.001), 0.05))
-        lastTime = now
-        if input.samples != seen { (seen, arrival) = (input.samples, now) }
+    /// Skala logaritmik untuk derasnya pipa: 1 KB/dtk mulai terlihat, 100 MB/dtk penuh.
+    private func strength(_ rate: Double) -> Float {
+        rate < 1_000 ? 0 : Float(min(log10(rate / 1_000) / 5, 1)) * 0.92 + 0.08
+    }
+
+    /// Data tertua yang sedang keluar dari wadah; nol selama wadahnya belum penuh.
+    private func expired(_ series: [[Double]], _ index: Int) -> SIMD2<Float> {
+        guard series[0].count >= Frame.capacity else { return .zero }
+        if index == 0 { return SIMD2(0.12 + 0.75 * Float(series[0][0]), 0) }
+        return SIMD2(strength(series[index * 2 - 1].first ?? 0), strength(series[index * 2].first ?? 0))
+    }
+
+    /// Umur dan nilai titik tertinggi; kalau ada beberapa yang sama, dipakai yang terbaru.
+    private func peak(_ values: [Double]) -> SIMD4<Float> {
+        guard let top = values.max(), let index = values.lastIndex(of: top) else { return SIMD4() }
+        return SIMD4(Float(values.count - 1 - index), Float(top), 0, 0)
+    }
+
+    /// Mengembalikan pergeseran kolom sejak data terakhir datang.
+    private func advance(_ input: Input, _ moment: CFTimeInterval) -> Float {
+        let dt = Float(min(max(moment - lastTime, 0.001), 0.05))
+        lastTime = moment
+        let slide = clock.advance(to: input.samples, interval: input.interval, moment, Double(dt))
 
         let ease = input.still ? 1 : 1 - exp(-dt * 4)
         for index in 0..<4 {
-            // Skala logaritmik untuk jumlah paket: 1 KB/dtk mulai terlihat, 100 MB/dtk penuh.
-            let rate = input.series[index].last ?? 0
-            let goal = rate < 1_000 ? 0 : Float(min(log10(rate / 1_000) / 5, 1)) * 0.92 + 0.08
-            level[index] += (goal - level[index]) * ease
+            level[index] += (strength(input.series[index + 1].last ?? 0) - level[index]) * ease
         }
-        for index in 0..<2 { scales[index] += (input.scales[index] - scales[index]) * (scales[index] == 1 ? 1 : ease) }
+        if threads.count != input.threads.count { threads = input.threads.map { Float($0) } }
+        for index in threads.indices { threads[index] += (Float(input.threads[index]) - threads[index]) * ease }
+        let released = Plumbing.released.withLock { $0 }, cpu = Float(input.series[0].last ?? 0)
+        flows.cpu += (max(cpu > 0 ? 0.12 + 0.75 * cpu : 0, released.x) - flows.cpu) * ease
+        flows.live = level
+        flows.released = SIMD2(released.y, released.z)
+        for index in 0..<3 { flows.expired[index] += (expired(input.series, index) - flows.expired[index]) * ease }
+        for index in 0..<3 { scales[index] += (input.scales[index] - scales[index]) * (scales[index] == 1 ? 1 : ease) }
         guard !input.still else { return 0 }
         time = (time + dt).truncatingRemainder(dividingBy: 3600)
-        travel += (0.35 + 0.75 * level) * dt
-        for index in 0..<4 { travel[index].formTruncatingRemainder(dividingBy: 1024) }
-        return Float(min((now - arrival) / input.interval, 1))
+        travel += (12 + 95 * level) * dt
+        for index in 0..<4 { travel[index].formTruncatingRemainder(dividingBy: 100_000) }
+        plumbing.advance(flows, dt)
+        return slide
+    }
+}
+
+/// Jam grafik yang bergeser. Data datang dengan jeda yang tidak persis sama; jam ini belajar jeda sebenarnya
+/// lalu mengoreksi kecepatannya sedikit demi sedikit, sehingga grafik tidak berhenti dan meloncat di setiap data baru.
+struct SampleClock {
+    private var seen = -1
+    private var arrival: CFTimeInterval = 0
+    private var period = 0.0
+    private var position = 0.0
+
+    /// Mengembalikan pergeseran kolom sejak data terakhir, -1...1.
+    mutating func advance(to samples: Int, interval: Double, _ now: CFTimeInterval, _ dt: Double) -> Float {
+        if samples != seen {
+            if samples == seen + 1, period > 0 {
+                period += (min(max(now - arrival, interval * 0.8), interval * 1.3) - period) * 0.3
+            } else {
+                (period, position) = (interval * 1.04, Double(samples))
+            }
+            (seen, arrival) = (samples, now)
+        }
+        // Sedikit tertinggal dengan sengaja, sebagai cadangan kalau data berikutnya terlambat.
+        let goal = Double(samples) + (now - arrival) / period - 0.15
+        position += dt / period
+        position += (goal - position) * (1 - exp(-dt * 0.8))
+        position = min(max(position, Double(samples) - 1), Double(samples) + 1)
+        return Float(position - Double(samples))
     }
 }

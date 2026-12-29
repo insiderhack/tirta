@@ -1,10 +1,17 @@
 import AppKit
 import QuartzCore
 
+/// Letak kanvas di dalam jendela, dalam titik dari sudut kiri atas.
+struct Surface {
+    var origin = CGPoint.zero
+    var size = CGSize.zero
+    var dark = true
+}
+
 /// Penggambar satu adegan Metal. Dipanggil dari thread animasi, bukan thread utama.
 protocol SceneRenderer: CAMetalDisplayLinkDelegate {
     init?(device: MTLDevice)
-    func resize(to size: CGSize, dark: Bool)
+    func place(on surface: Surface)
 }
 
 /// Animasi berjalan di thread sendiri, jadi gerakannya tetap mulus ketika thread utama sibuk memperbarui teks.
@@ -13,9 +20,11 @@ final class MetalAnimationView<Renderer: SceneRenderer>: NSView {
     private(set) var link: CAMetalDisplayLink?
     private var thread: Thread?
     private let metalLayer = CAMetalLayer()
+    private let rate: Float
     var still = false { didSet { if still != oldValue { updatePace() } } }
 
-    init() {
+    init(rate: Float = 60) {
+        self.rate = rate
         let device = MTLCreateSystemDefaultDevice()
         renderer = device.flatMap { Renderer(device: $0) }
         super.init(frame: .zero)
@@ -41,6 +50,11 @@ final class MetalAnimationView<Renderer: SceneRenderer>: NSView {
         updateSurface()
     }
 
+    @objc private func windowResized() {
+        // Kanvas bisa bergeser tanpa berubah ukuran, jadi letaknya dibaca lagi setelah tata letak selesai.
+        DispatchQueue.main.async { [weak self] in self?.updateSurface() }
+    }
+
     private func updateSurface() {
         let scale = window?.backingScaleFactor ?? 1
         metalLayer.contentsScale = scale
@@ -49,7 +63,9 @@ final class MetalAnimationView<Renderer: SceneRenderer>: NSView {
             metalLayer.drawableSize = CGSize(width: size.width * scale, height: size.height * scale)
         }
         let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        renderer?.resize(to: size, dark: dark)
+        let place = convert(bounds, to: nil)
+        let top = window?.contentView?.frame.height ?? place.maxY
+        renderer?.place(on: Surface(origin: CGPoint(x: place.minX, y: top - place.maxY), size: size, dark: dark))
     }
 
     override func viewDidMoveToWindow() {
@@ -63,7 +79,10 @@ final class MetalAnimationView<Renderer: SceneRenderer>: NSView {
                      NSWindow.didResignKeyNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(updatePace), name: name, object: window)
         }
+        NotificationCenter.default.addObserver(self, selector: #selector(windowResized),
+                                               name: NSWindow.didResizeNotification, object: window)
         updateSurface()
+        windowResized()
         let link = CAMetalDisplayLink(metalLayer: metalLayer)
         link.delegate = renderer
         self.link = link
@@ -84,7 +103,7 @@ final class MetalAnimationView<Renderer: SceneRenderer>: NSView {
     /// 60 fps saat dipakai, 30 fps saat di latar, berhenti total saat tidak terlihat.
     @objc private func updatePace() {
         guard let window, let link else { return }
-        let rate: Float = still ? 5 : window.isKeyWindow ? 60 : 30
+        let rate = still ? 5 : min(rate, window.isKeyWindow ? 60 : 30)
         link.preferredFrameRateRange = CAFrameRateRange(minimum: min(rate, 24), maximum: rate, preferred: rate)
         link.isPaused = !window.occlusionState.contains(.visible)
     }

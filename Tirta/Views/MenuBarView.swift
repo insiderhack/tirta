@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MenuBarView: View {
     var monitor: SystemMonitor
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -10,7 +11,7 @@ struct MenuBarView: View {
         let verdict = Verdict(frame)
         VStack(alignment: .leading, spacing: 16) {
             Label(verdict.title, systemImage: verdict.symbol)
-                .font(.system(size: 15, weight: .semibold))
+                .font(Lettering.title(14))
                 .fixedSize(horizontal: false, vertical: true)
             VStack(spacing: 11) {
                 bar("CPU", now.cpu.total)
@@ -19,7 +20,7 @@ struct MenuBarView: View {
                     HStack {
                         Text("Swap")
                         Spacer()
-                        Text(Format.memory(now.memory.swapUsed)).monospacedDigit().fontWeight(.semibold)
+                        Lettering.amount(Format.memory(now.memory.swapUsed), 14)
                     }
                 }
                 if let gpu = now.gpu { bar("GPU", gpu) }
@@ -36,7 +37,7 @@ struct MenuBarView: View {
                         }
                         Text(app.name).lineLimit(1)
                         Spacer()
-                        Text(Format.percent(app.cpu)).monospacedDigit()
+                        Lettering.amount(Format.percent(app.cpu), 14)
                     }
                 }
             }
@@ -62,12 +63,13 @@ struct MenuBarView: View {
             HStack {
                 Text(label)
                 Spacer()
-                Text(Format.percent(value)).monospacedDigit().fontWeight(.semibold)
+                Lettering.amount(Format.percent(value), 14)
             }
             GeometryReader { area in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Theme.glass.color)
                     Capsule().fill(Theme.liquid.color).frame(width: max(area.size.width * min(value, 1), 6))
+                        .animation(reduceMotion ? nil : .smooth(duration: 0.6), value: value)
                 }
             }
             .frame(height: 6)

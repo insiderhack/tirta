@@ -24,6 +24,14 @@ struct Tank: Identifiable {
     /// Dari atas (permukaan) ke bawah (dasar).
     var layers: [TankLayer]
     var hasLabels: Bool { layers.count > 1 }
+    var symbol: String {
+        switch id {
+        case "CPU": "cpu"
+        case "Memori": "memorychip"
+        case "GPU": "display"
+        default: "internaldrive"
+        }
+    }
     /// Tangki yang tidak terpakai digambar redup.
     var isIdle = false
 
@@ -41,14 +49,14 @@ struct Tank: Identifiable {
         return [
             Tank(id: "CPU", level: now.cpu.total, detail: "\(now.cpu.threads.count) thread", layers: cpu),
             Tank(id: "Memori", level: now.memory.fraction,
-                 detail: "\(Format.memory(now.memory.used)) dari \(Format.memory(now.memory.total))", layers: memory),
+                 detail: "\(Format.memory(now.memory.used).replacingOccurrences(of: " GB", with: "")) dari \(Format.memory(now.memory.total))", layers: memory),
             Tank(id: "GPU", level: now.gpu, detail: now.gpu == nil ? "tidak terbaca" : "grafis", layers: [
                 TankLayer(id: "gpu", name: "GPU", amount: "", fraction: gpu, activity: boil(gpu), kind: .plain)]),
-            Tank(id: "Penyimpanan", level: now.storage.fraction, detail: "\(Format.storage(now.storage.free)) kosong", layers: [
+            Tank(id: "Penyimpanan", level: now.storage.fraction, detail: "\(Format.storage(now.storage.free)) sisa", layers: [
                 TankLayer(id: "disk", name: "Penyimpanan", amount: "", fraction: now.storage.fraction,
                           activity: disk, kind: .plain)]),
             Tank(id: "Swap", level: now.memory.swapFraction,
-                 detail: now.memory.swapUsed == 0 ? "tak terpakai" : "\(Format.percent(now.memory.swapFraction)) RAM",
+                 detail: now.memory.swapUsed == 0 ? "kosong" : "\(Format.percent(now.memory.swapFraction)) RAM",
                  layers: [TankLayer(id: "swap", name: "Swap", amount: "", fraction: min(now.memory.swapFraction, 1),
                                     activity: 0, kind: .plain)],
                  isIdle: now.memory.swapUsed == 0)
@@ -98,12 +106,15 @@ struct TankLayout {
     static let swap: CGFloat = 44
     static let link: CGFloat = 28
     static let swapIndex = 4
-    /// Ruang pipa di atas dan di bawah tangki, serta garis tengah pipanya.
-    static let above: CGFloat = 46
+    /// Tinggi papan angka kaca yang terpasang di pipa atas, dan lebar minimumnya (tangki swap lebih ramping dari angkanya).
+    static let plate: CGFloat = 86
+    static let plateWidth: CGFloat = 66
+    static let corner: Float = 17
+    /// Ruang pipa di atas dan di bawah tangki, serta garis tengah pipa atas.
+    static let above: CGFloat = plate + 36
     static let below: CGFloat = 46
-    static let supply: Float = 20
-    static let drain: Float = 26
-    /// Tempat pipa bertemu chip (atas) dan pusaran (bawah) di kolom kiri.
+    static let supply: Float = Float(plate) + 14
+    /// Tempat pipa atas bertemu chip di kolom kiri.
     static let port: Float = 34
     var frames: [CGRect]
 
@@ -125,6 +136,12 @@ struct TankLayout {
         }
         // Tinggi dan skalanya sama dengan tangki memori, jadi keduanya bisa dibandingkan langsung.
         frames.append(CGRect(x: swapX, y: Self.above, width: Self.swap, height: height))
+    }
+
+    /// Papan angka di atas tangki, lurus dengan tangkinya.
+    func plate(_ index: Int) -> CGRect {
+        let width = max(frames[index].width, Self.plateWidth)
+        return CGRect(x: frames[index].midX - width / 2, y: 1, width: width, height: Self.plate - 1)
     }
 
     func layer(at point: CGPoint, in tanks: [Tank]) -> TankLayer? {

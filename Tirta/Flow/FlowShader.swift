@@ -1,132 +1,234 @@
+/// Panel bawah: akuarium riwayat CPU, kanal jaringan, dan rak tabung disk. Semuanya wadah kaca yang sama dengan tangki.
 enum FlowShader {
-    static let source = """
-    #include <metal_stdlib>
-    using namespace metal;
+    static let source = Liquid.source + """
 
     constant int CAPACITY = \(Frame.capacity);
+    constant int PER_TUBE = 3;              // pembacaan per tabung disk
 
     struct Scene {
         float4 view;                        // piksel per titik, waktu, lebar, tinggi
         float4 surface, glass, grid, first, second;
         float4 level, travel;               // unduh, unggah, baca, tulis
-        float4 timing;                      // pergeseran kolom, jumlah data, lebar zona paket
-        float4 plots;                       // x dan lebar grafik jaringan, lalu disk
+        float4 timing;                      // pergeseran kolom, jumlah data, lebar zona pipa, jumlah ruas pipa
+        float4 lefts, widths;               // letak wadah: CPU, jaringan, disk
+        float4 place;                       // atas dan tinggi wadah, jarak alir dan deras aliran CPU
+        float4 sink;                        // pusaran: x, y, putaran, derasnya
+        float4 rack;                        // rak thread: x, lebar, jumlah thread, jumlah baris
+        float4 peak;                        // titik tertinggi riwayat CPU: umur data, nilai
     };
 
-    vertex float4 fullscreen(uint id [[vertex_id]]) {
-        return float4(id == 1 ? 3 : -1, id == 2 ? 3 : -1, 0, 1);
-    }
-    float hash(float2 p) {
-        float3 q = fract(float3(p.xyx) * 0.1031);
-        q += dot(q, q.yzx + 33.33);
-        return fract((q.x + q.y) * q.z);
-    }
-    float noise(float2 p) {
-        float2 i = floor(p), f = fract(p);
-        f = f * f * (3 - 2 * f);
-        return mix(mix(hash(i), hash(i + float2(1, 0)), f.x), mix(hash(i + float2(0, 1)), hash(i + float2(1, 1)), f.x), f.y);
-    }
-    float box(float2 p, float2 half_, float r) {
-        float2 q = abs(p) - half_ + r;
-        return length(max(q, 0)) + min(max(q.x, q.y), 0.0) - r;
-    }
     float value(constant float *v, int series, int age) {
         return v[series * CAPACITY + clamp(age, 0, CAPACITY - 1)];
     }
 
-    // Jaringan: pita cahaya. Tinggi pita tepat di nilai data; kilaunya bergerak searah data.
-    float3 ribbon(float3 color, constant Scene &s, constant float *v, float back, float step, float d, bool top, float reach) {
-        float age = max(back / step - s.timing.x, 0.0);
-        int i = int(age), series = top ? 0 : 1;
-        if (i >= CAPACITY || value(v, series, i) < 0) return color;
-        float a = value(v, series, i), b = max(value(v, series, i + 1), 0.0), f = fract(age);
+    // Isi air: badan, bias cahaya, gelembung hanyut, dan kilau permukaan. `edge` = jarak ke permukaan, `depth` = kedalaman tegak lurus ke bawah.
+    float3 fill(float3 color, float3 tone, float edge, float depth, float2 at, float2 drift, float time, float bubbles) {
+        float cover = smoothstep(-0.6, 0.6, edge);
+        if (cover <= 0) return color;
+        float2 w = (at - drift) * 0.03;
+        float3 c = tone * (0.93 + 0.13 * noise(w + 1.5 * noise(w * 1.3 + time * 0.12)));
+        float2 cell = (at - drift) / 21, id = floor(cell);
+        float seed = hash(id + 3);
+        if (seed < bubbles) {
+            float radius = 0.9 + 1.9 * hash(id + 17);
+            float2 spot = 0.25 + 0.5 * float2(hash(id + 31), hash(id + 47));
+            float ring = length((cell - id - spot) * 21) - radius;
+            c += 0.32 * smoothstep(0.9, 0.1, abs(ring)) * smoothstep(radius + 0.5, radius + 4, depth);
+        }
+        c = mix(c, float3(1), smoothstep(2.3, 0.6, edge) * 0.42 + 0.10 * exp(-max(depth, 0.0) * 0.16));
+        return mix(color, c, cover);
+    }
+
+    // Permukaan air yang tingginya tepat di nilai data. Mundur satu data: nilai terbaru meluncur masuk dari kanan.
+    float2 surfaceDepth(constant Scene &s, constant float *v, int series, float back, float step, float d, float reach) {
+        float age = back / step + 1 - s.timing.x;
+        int i = max(int(age), 0);
+        if (i >= CAPACITY || value(v, series, i) < 0) return float2(-9);
+        float a = value(v, series, i), b = max(value(v, series, i + 1), 0.0), f = saturate(age - i);
         float w = f * f * (3 - 2 * f), height = mix(a, b, w) * reach;
         float slope = (b - a) * reach * 6 * f * (1 - f) / step;
-        float edge = (height - d) / sqrt(1 + slope * slope);
-        float3 tone = top ? s.first.rgb : s.second.rgb;
-        float inside = smoothstep(-0.6, 0.6, edge) * smoothstep(0.0, 1.0, height);
-        float way = top ? 1 : -1;
-        float streak = noise(float2(back * 0.035 - way * s.travel[series] * 4.5, d * 0.22 + series * 40));
-        streak = smoothstep(0.45, 0.95, streak);
-        color = mix(color, tone, inside * (0.20 + 0.34 * saturate(d / max(height, 1.0)) + 0.40 * streak));
-        return mix(color, mix(tone, float3(1), 0.12), smoothstep(1.5, 0.5, abs(edge)) * smoothstep(0.3, 1.2, height));
+        float ripple = min(height * 0.1, 0.6) * sin(back * 0.11 + s.view.y * 1.7 + series);
+        float depth = height + ripple - d;
+        return height < 0.4 ? float2(-9) : float2(depth / sqrt(1 + slope * slope), depth);
     }
 
-    // Disk: matriks sel. Tiap kolom memuat dua pembacaan (diambil yang tertinggi), sel teratas menyala sebagian.
-    float3 cells(float3 color, constant Scene &s, constant float *v, float back, float step, float d, bool top, float reach) {
-        float at = (s.timing.y + s.timing.x) - back / step;
-        float bin = floor(at / 2), across = (at / 2 - bin) * 2 * step;
-        int newest = int(s.timing.y) - 1, series = top ? 2 : 3;
-        int one = newest - int(bin) * 2, two = one - 1;
-        float a = one >= 0 && one < CAPACITY ? value(v, series, one) : -1;
-        float b = two >= 0 && two < CAPACITY ? value(v, series, two) : -1;
-        float amount = max(max(a, b), 0.0);
-        float rows = floor(reach / 6), row = floor(d / 6);
-        if (row >= rows) return color;
-        float2 local = float2(across - step, d - row * 6 - 3);
-        float cell = smoothstep(0.5, -0.5, box(local, float2(step - 0.8, 2.2), 1.0));
-        float lit = saturate(amount * rows - row);
-        float3 tone = top ? s.first.rgb : s.second.rgb;
-        float fresh = smoothstep(3.0, 0.0, float(two));
-        float flicker = 1 + fresh * 0.35 * (hash(float2(row + 31 * series, floor(s.view.y * 12))) - 0.3);
-        float3 on = mix(tone, float3(1), 0.18 * fresh) * flicker;
-        color = mix(color, s.glass.rgb, cell * 0.8);
-        return mix(color, on, cell * (0.25 + 0.75 * lit) * smoothstep(0.02, 0.08, lit));
+    // Satu tabung memuat beberapa pembacaan (diambil yang tertinggi) dan terisi pelan saat datanya datang.
+    float3 tubes(float3 color, constant Scene &s, constant float *v, float back, float step, float d, bool top, float reach) {
+        float at = s.timing.y + s.timing.x - 1 - back / step;
+        float bin = floor(at / PER_TUBE), pitch = step * PER_TUBE;
+        float x = (at / PER_TUBE - bin - 0.5) * pitch, half_ = pitch / 2 - 1.1;
+        int newest = int(s.timing.y) - 1, series = top ? 3 : 4;
+        float amount = 0;
+        for (int k = 0; k < PER_TUBE; k++) {
+            int age = newest - (int(bin) * PER_TUBE + k);
+            if (age < 0 || age >= CAPACITY) continue;
+            amount = max(amount, max(value(v, series, age), 0.0) * (age == 0 ? smoothstep(0.0, 0.8, s.timing.x) : 1.0));
+        }
+        float room = reach - 3;
+        // Tabung kaca: menempel di garis tengah, membulat di ujungnya.
+        float shell = box(float2(x, d), float2(half_, room), half_);
+        color = mix(color, s.surface.rgb, smoothstep(0.6, -0.6, shell) * 0.30);
+        if (amount > 0.002) {
+            float height = max(amount * room, 2.0);
+            float curve = 1.3 * (x * x) / (half_ * half_);          // permukaan melengkung di dinding tabung
+            float3 tone = top ? s.first.rgb : s.second.rgb;
+            tone *= 1.04 - 0.16 * smoothstep(0.0, half_, x);
+            float inside = smoothstep(0.5, -0.5, shell + 0.7);
+            float deep = height + curve - d;
+            float3 wet = fill(color, tone, deep, deep, float2(bin * 40 + x, d), float2(0, (top ? 1 : -1) * s.view.y * 7), s.view.y, 0.4);
+            color = mix(color, wet, inside);
+        }
+        color += 0.09 * smoothstep(1.0, 0.1, abs(x + half_ * 0.42)) * smoothstep(0.0, -1.5, shell);
+        float2 n = boxNormal(float2(x, d), float2(half_, room), half_);
+        return shell < 1.2 ? glassEdge(color, s.grid.rgb, shell, float2(n.x, top ? -n.y : n.y), 2.5, 0.5) : color;
     }
 
-    fragment float4 flow(float4 at [[position]], constant Scene &s [[buffer(0)]], constant float *v [[buffer(1)]]) {
+    // Rak thread: satu tabung untuk setiap thread CPU, terisi sesuai bebannya saat ini.
+    float3 threads(float3 color, constant Scene &s, constant float *load, float2 p, constant Water &water) {
+        float left = s.rack.x, width = s.rack.y, high = s.place.y, aquarium = s.lefts.x + s.widths.x;
+        if (s.rack.z < 1 || p.x < aquarium - 6 || p.x > left + width + 9) return color;
+        // Pipa pendek yang meneruskan air dari rak ke riwayat.
+        if (p.x < left + 4) {
+            float across = p.y - (high - 22);
+            float d = abs(across) - 5;
+            d = min(d, box(float2(p.x - aquarium - 1, across), float2(3, 8), 2));
+            d = min(d, box(float2(p.x - left + 1, across), float2(3, 8), 2));
+            if (d < 9) color = pipe(color, s.glass.rgb, s.grid.rgb, s.first.rgb, 5, d, across, p.x + s.place.z, s.place.w, true);
+        }
+        float2 size = float2(width, high - 2) / 2, center = p - float2(left + width / 2, high / 2);
+        float shell = box(center, size, 16);
+        if (shell > 9) return color;
+        float2 n = boxNormal(center, size, 16);
+        if (shell > 1.5) return glassShadow(color, shell, n);
+        float3 body = clearGlass(p + float2(0, s.place.x), shell, n, 11, s.glass.rgb, water);
+
+        float rows = s.rack.w, columns = ceil(s.rack.z / rows);
+        float2 inner = float2(width - 14, high - 16), cell = inner / float2(columns, rows);
+        float2 q = p - float2(left + 7, 8), id = floor(q / cell);
+        float index = id.y * columns + id.x;
+        if (all(id >= 0) && id.x < columns && id.y < rows && index < s.rack.z) {
+            float2 half_ = cell / 2 - float2(min(1.0, cell.x * 0.14), 1.5), at = q - (id + 0.5) * cell;
+            float round_ = min(half_.x, 7.0), tube = box(at, half_, round_);
+            body = mix(body, s.surface.rgb, smoothstep(0.6, -0.6, tube) * 0.35);
+            float amount = load[int(index)], bottom = half_.y - at.y;
+            if (amount > 0.004) {
+                float height = max(amount * half_.y * 2, 2.0) + 1.2 * (at.x * at.x) / (half_.x * half_.x)
+                             + 0.5 * sin(s.view.y * 2.1 + index * 1.7) * smoothstep(0.02, 0.2, amount);
+                float3 tone = s.first.rgb * (1.04 - 0.16 * smoothstep(0.0, half_.x, at.x));
+                float3 wet = fill(body, tone, height - bottom, height - bottom, float2(index * 40 + at.x, p.y),
+                                  float2(0, -s.view.y * (6 + 26 * amount)), s.view.y, 0.15 + 0.5 * amount);
+                body = mix(body, wet, smoothstep(0.5, -0.5, tube + 0.7));
+            }
+            body += 0.09 * smoothstep(1.0, 0.1, abs(at.x + half_.x * 0.42)) * smoothstep(0.0, -1.5, tube);
+            if (tube < 1.2) body = glassEdge(body, s.grid.rgb, tube, boxNormal(at, half_, round_), 2.5, 0.5);
+        }
+        body = glassEdge(body, s.grid.rgb, shell, n, 11, 1);
+        return mix(color, body, smoothstep(0.9, -0.3, shell));
+    }
+
+    // Pelampung di titik tertinggi riwayat, dengan garis putus-putus setinggi itu.
+    float3 buoy(float3 color, constant Scene &s, float back, float step, float height, float full, float width) {
+        if (s.peak.y < 0.02) return color;
+        float2 at = float2(clamp((s.peak.x - 1 + s.timing.x) * step, 9.0, width - 9), min(s.peak.y * full, full - 8));
+        float dash = smoothstep(0.8, 0.2, abs(height - at.y)) * smoothstep(0.55, 0.45, fract(back / 6));
+        float r = length(float2(back, height + 0.8 * sin(s.view.y * 1.7)) - at);
+        color = mix(color, mix(s.grid.rgb, float3(1), 0.35), dash * 0.7 * smoothstep(5.0, 7.0, r));
+        color = mix(color, s.surface.rgb, smoothstep(5.6, 4.6, r));
+        return mix(color, mix(s.first.rgb, float3(1), 0.55), smoothstep(3.4, 2.4, r));
+    }
+
+    // Pusaran di hilir: lengan spiralnya makin nyata saat makin banyak yang dibuang.
+    float3 whirl(float3 color, constant Scene &s, float2 p) {
+        float2 q = p - s.sink.xy;
+        float r = length(q), angle = atan2(q.y, q.x), total = s.sink.w;
+        if (r > 19) return color;
+        color = mix(color, s.glass.rgb, smoothstep(15.6, 14.4, r));
+        float spiral = 0.5 + 0.5 * sin(angle * 3 + 9 * log(max(r, 1.0)) + s.sink.z);
+        float arms = smoothstep(0.35, 0.95, spiral) * smoothstep(14.5, 11.0, r) * smoothstep(2.0, 6.0, r);
+        color = mix(color, mix(s.grid.rgb, s.first.rgb + 0.10, smoothstep(0.0, 0.3, total)), arms * (0.55 + 0.45 * total));
+        color = mix(color, s.surface.rgb * 0.45, smoothstep(4.6, 2.6, r));
+        color = glassEdge(color, s.grid.rgb, r - 15, q / max(r, 0.1), 5, 0.7);
+        float notch = smoothstep(0.18, 0.30, abs(fract(angle / (2 * M_PI_F) * 12) - 0.5));
+        return mix(color, mix(s.grid.rgb, s.first.rgb, total * 0.8), smoothstep(1.3, 0.5, abs(r - 16.2)) * notch);
+    }
+
+    fragment float4 flow(float4 at [[position]], constant Scene &s [[buffer(0)]], constant float *v [[buffer(1)]],
+                         constant Water &water [[buffer(2)]], constant float *load [[buffer(3)]],
+                         constant Run *runs [[buffer(4)]]) {
         float2 p = at.xy / s.view.x;
-        float3 color = s.surface.rgb;
-        float mid = floor(s.view.w / 2) + 0.5, reach = mid - 1.5;
+        float3 color = backdrop(p, water);
+        float mid = floor(s.place.y / 2) + 0.5, reach = mid - 1.5, time = s.view.y;
+        color = network(color, runs, int(s.timing.w), p, s.glass.rgb, s.grid.rgb, s.first.rgb, s.second.rgb);
+        color = whirl(color, s, p);
+        p.y -= s.place.x;                   // mulai sini y dihitung dari atas wadah
+        if (p.y < -9) return float4(color, 1);
+        color = threads(color, s, load, p, water);
 
-        for (int c = 0; c < 2; c++) {
-            float left = s.plots[c * 2], width = s.plots[c * 2 + 1], right = left + width;
-            if (p.x < left || p.x > right + s.timing.z) continue;
+        for (int c = 0; c < 3; c++) {
+            float left = s.lefts[c], width = s.widths[c], right = left + width;
+            if (p.x < left - 9 || p.x > right + (c > 0 ? s.timing.z + 9 : 9.0)) continue;
             bool top = p.y < mid;
             float d = abs(p.y - mid);
 
-            if (p.x <= right) {
-                float step = width / CAPACITY, back = right - p.x;
-                color = mix(color, s.grid.rgb, smoothstep(1.0, 0.3, abs(d - reach)) * 0.7);
-                color = c == 0 ? ribbon(color, s, v, back, step, d, top, reach) : cells(color, s, v, back, step, d, top, reach);
-                color = mix(color, s.grid.rgb, smoothstep(1.0, 0.3, d));
-                continue;
-            }
-
-            // Zona langsung: paket terbang dari atau ke ikon, sesuai arah data yang sebenarnya.
-            float2 port = float2(right + s.timing.z - 18, mid);
-            float ring = length(p - port);
-            for (int lane = 0; lane < 2; lane++) {
-                int series = c * 2 + lane;
-                float3 tone = lane == 0 ? s.first.rgb : s.second.rgb;
-                float side = lane == 0 ? -1 : 1, level = s.level[series];
-                float start = right + 2, end = port.x - 17;
-                float u = (p.x - start) / (end - start);
-                float spread = reach * 0.52;
-                float path = mid + side * mix(spread, 5.0, smoothstep(0.0, 1.0, saturate(u)));
-                if (u > -0.1 && u < 1.1) color = mix(color, s.grid.rgb, smoothstep(0.9, 0.2, abs(p.y - path)) * 0.55 * smoothstep(-0.05, 0.02, u) * smoothstep(1.05, 0.98, u));
-                if (level < 0.01) continue;
-                for (int k = 0; k < 9; k++) {
-                    float seed = hash(float2(k * 7.3, series + 2.0));
-                    float show = saturate(level * 9.5 - k);
-                    if (show <= 0) break;
-                    float t = fract(s.travel[series] + k * 0.618 + seed * 0.1);
-                    // Masuk ke Mac = menjauhi ikon menuju grafik; keluar = sebaliknya.
-                    float q = lane == 0 ? 1 - t : t;
-                    float fade = smoothstep(0.0, 0.14, t) * smoothstep(1.0, 0.86, t) * show;
-                    float2 dot_ = float2(mix(start, end, q), mid + side * mix(spread, 5.0, smoothstep(0.0, 1.0, q)) + (seed - 0.5) * 5 * (1 - q));
-                    float2 r = p - dot_;
-                    float size = 1.3 + 1.5 * level * (0.6 + 0.6 * seed);
-                    float body = c == 0 ? length(r) - size : box(r, float2(size), 0.6);
-                    float trail = (lane == 0 ? r.x : -r.x) / 13;
-                    float tail = trail > 0 && trail < 1 ? (1 - trail) * smoothstep(size, 0.0, abs(r.y)) * 0.45 : 0;
-                    color = mix(color, tone, max(smoothstep(0.6, -0.6, body), tail) * fade);
+            // Pipa kaca antara wadah dan ikonnya. Airnya mengalir searah data yang sebenarnya.
+            if (c > 0 && p.x > right - 4) {
+                float2 port = float2(right + s.timing.z - \(FlowLayout.edge), mid);
+                float start = right, end = port.x - 8, u = saturate((p.x - start) / (end - start));
+                float spread = reach * 0.52, ease = u * u * (3 - 2 * u);
+                int lane = top ? 0 : 1, series = (c - 1) * 2 + lane;
+                float side = top ? -1 : 1;
+                float path = mid + side * mix(spread, 5.5, ease);
+                float bend = side * (5.5 - spread) * 6 * u * (1 - u) / (end - start);
+                float across = (p.y - path) / sqrt(1 + bend * bend);
+                if (p.x < end + 2 && abs(across) < 14) {
+                    float body = max(abs(across) - 5, p.x - end);
+                    float collar = box(float2(p.x - right - 1, p.y - path), float2(3, 8), 2);
+                    float along = p.x + (top ? 1 : -1) * s.travel[series];
+                    color = pipe(color, s.glass.rgb, s.grid.rgb, top ? s.first.rgb : s.second.rgb, 5,
+                                 min(body, collar), across, along, s.level[series], true);
+                }
+                float ring = length(p - port);
+                float busy = max(s.level[(c - 1) * 2], s.level[(c - 1) * 2 + 1]);
+                float3 lead = s.level[(c - 1) * 2] >= s.level[(c - 1) * 2 + 1] ? s.first.rgb : s.second.rgb;
+                float2 out_ = (p - port) / max(ring, 0.1);
+                if (ring < 27) {
+                    if (ring > 18) color = glassShadow(color, ring - 17, out_);
+                    color = mix(color, clearGlass(p + float2(0, s.place.x), ring - 17, out_, 7, s.glass.rgb, water), smoothstep(17.6, 16.4, ring));
+                    color = mix(color, lead, saturate(busy * 1.6) * lens(ring - 17, 5) * step(ring, 17.0) * 0.75);
+                    if (ring < 18.5) color = glassEdge(color, mix(s.grid.rgb, lead, saturate(busy * 1.6)), ring - 17, out_, 6, 1);
                 }
             }
-            float busy = max(s.level[c * 2], s.level[c * 2 + 1]);
-            float3 lead = s.level[c * 2] >= s.level[c * 2 + 1] ? s.first.rgb : s.second.rgb;
-            color = mix(color, s.glass.rgb, smoothstep(16.6, 15.4, ring));
-            color = mix(color, mix(s.grid.rgb, lead, saturate(busy * 1.6)), smoothstep(1.3, 0.4, abs(ring - 16)));
+
+            float2 size = float2(width, s.place.y - 2) / 2;
+            float2 center = p - float2(left + width / 2, s.place.y / 2);
+            float shell = box(center, size, 16);
+            if (shell > 9) continue;
+            float2 n = boxNormal(center, size, 16);
+            if (shell > 1.5) { color = glassShadow(color, shell, n); continue; }
+            float3 body = clearGlass(p + float2(0, s.place.x), shell, n, 11, s.glass.rgb, water);
+            float step = width / CAPACITY, back = right - p.x;
+            if (c == 0) {
+                float height = s.place.y - 1.5 - p.y, full = s.place.y - 3;
+                float quarter = height / full * 4, line = abs(quarter - round(quarter)) * full / 4;
+                if (round(quarter) > 0 && round(quarter) < 4) body = mix(body, s.grid.rgb, smoothstep(0.9, 0.3, line) * (round(quarter) == 2 ? 0.9 : 0.45));
+                float2 depth = surfaceDepth(s, v, 0, back, step, height, full);
+                body = fill(body, s.first.rgb, depth.x, depth.y, p, float2(0, -time * 9), time, 0.30);
+                body = buoy(body, s, back, step, height, full, width);
+            } else if (c == 1) {
+                int lane = top ? 0 : 1;
+                float2 depth = surfaceDepth(s, v, 1 + lane, back, step, d, reach);
+                body = fill(body, top ? s.first.rgb : s.second.rgb, depth.x, depth.y, p + float2(0, top ? 0 : 900),
+                            float2((top ? -1 : 1) * s.travel[lane], 0), time, 0.42);
+                body = mix(body, s.grid.rgb, smoothstep(1.1, 0.3, d));
+            } else {
+                body = tubes(body, s, v, back, step, d, top, reach);
+                body = mix(body, s.grid.rgb, smoothstep(1.1, 0.3, d));
+            }
+            // Pantulan memanjang di bawah tepi atas.
+            float wide = saturate((p.x - left) / width);
+            body += 0.07 * smoothstep(4.0, 6.0, p.y) * smoothstep(12.0, 7.0, p.y) * smoothstep(0.02, 0.2, wide) * smoothstep(0.98, 0.7, wide);
+            body = glassEdge(body, s.grid.rgb, shell, n, 11, 1);
+            color = mix(color, body, smoothstep(0.9, -0.3, shell));
         }
         return float4(color, 1);
     }
