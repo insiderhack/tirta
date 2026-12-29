@@ -11,6 +11,7 @@ enum TankShader {
     constant float PIPE = 6;                        // setengah tebal pipa
     constant float FALL_SPEED = \(Fall.speed), GRAVITY = \(Fall.gravity), PIPE_SPEED = \(Fall.pipeSpeed);
     constant float RATE = \(Fall.rate);
+    constant float BEAD_NECK = 2.2, BEAD_RATE = FALL_SPEED / (9.02 * BEAD_NECK);    // butiran per detik di pancuran tipis
     constant int SAMPLES = \(Fall.samples);
 
     struct Tank { float4 rect; float4 info; };      // info: indeks lapisan pertama, jumlah lapisan, redup, deras di permukaan
@@ -83,7 +84,7 @@ enum TankShader {
     fragment float4 tanks(float4 at [[position]], constant Scene &s [[buffer(0)]],
                           constant Layer *layers [[buffer(1)]], constant float *heights [[buffer(2)]],
                           constant Water &water [[buffer(3)]], constant float *flows [[buffer(4)]],
-                          constant Run *runs [[buffer(5)]]) {
+                          constant Run *runs [[buffer(5)]], constant float2 *cells [[buffer(6)]]) {
         float2 p = at.xy / s.view.x;
         float time = s.view.y;
         float3 back = backdrop(p, water), color = back;
@@ -98,7 +99,7 @@ enum TankShader {
         }
 
         // Pipa bawah; y = 0 di dasar kanvas ini, sama dengan di kanvas panel.
-        if (p.y > base - 1) color = network(color, runs, int(s.travel.y), p - float2(0, s.view.w), s.glass.rgb, s.grid.rgb, s.liquid.rgb, s.second.rgb);
+        if (p.y > base - 1) color = network(color, runs, cells, int(s.travel.y), p - float2(0, s.view.w), s.glass.rgb, s.grid.rgb, s.liquid.rgb, s.second.rgb, water.place.z);
 
         if (p.y < SUPPLY) color = plates(color, s, p, water);
 
@@ -107,7 +108,7 @@ enum TankShader {
             float line = SUPPLY;
             float last = s.tanks[3].rect.x + s.tanks[3].rect.z / 2;
             float trunk = box(p - float2((PORT + last) / 2, line), float2((last - PORT) / 2 + PIPE, PIPE), PIPE);
-            float drop = 1e3, dropFlow = 0, dx = 0;
+            float drop = 1e3, dropFlow = 0, dropX = 0;
             float hot = 0, cold = 0;            // aliran yang masih harus dibawa batang utama dari titik ini
             bool dropHot = false;
             for (int t = 0; t < 4; t++) {
@@ -122,22 +123,26 @@ enum TankShader {
                 // Kerah di sambungan tangki.
                 float collar = box(p - float2(x, roof - 1), float2(PIPE + 4, 3), 2);
                 d = min(d, collar);
-                if (d < drop) { drop = d; dropFlow = f; dx = p.x - x; dropHot = t < 2; }
+                if (d < drop) { drop = d; dropFlow = f; dropX = x; dropHot = t < 2; }
             }
             float d = smin(trunk, drop, 5);
             if (d < 9) {
-                bool vertical = drop < trunk;
-                float along = (vertical ? p.y : p.x) - s.travel.x;
-                float across = vertical ? dx : p.y - line;
-                float3 tone = dropHot ? s.hot.rgb : s.liquid.rgb;
-                if (!vertical) {
+                float2 side = p - float2(dropX, line);
+                float4 v = 0, h = 0;
+                if (d < 0 && drop < 0.5) {
+                    v = stream(dropHot ? s.hot.rgb : s.liquid.rgb, PIPE, side.x, p.y - line + dropX, -s.travel.x, dropFlow, false, water.place.z);
+                    v.a *= smoothstep(0.5, -0.7, drop) * smoothstep(1.0, 5.0, side.y);
+                }
+                if (d < 0 && trunk < 0.5) {
                     // Dua aliran berdampingan, tidak dicampur: jingga di sisi bawah, biru di sisi atas,
                     // dengan tebal sesuai derasnya dan batas yang bergelombang.
                     float share = hot / max(hot + cold, 0.001);
-                    float border = mix(PIPE, waterline(max(hot, cold), PIPE), share) + (noise(float2(along * 0.05, 31)) - 0.5) * 5 * share * (1 - share) * 4;
-                    tone = mix(s.liquid.rgb, s.hot.rgb, smoothstep(-0.7, 0.7, across - border));
+                    float border = mix(PIPE, waterline(max(hot, cold), PIPE), share) + ripple(p.x, -s.travel.x, water.place.z) * 5 * share * (1 - share);
+                    float3 tone = mix(s.liquid.rgb, s.hot.rgb, smoothstep(-1.0, 1.0, side.y - border));
+                    h = stream(tone, PIPE, side.y, p.x, -s.travel.x, max(hot, cold), true, water.place.z);
+                    h.a *= smoothstep(0.5, -0.7, trunk);
                 }
-                color = pipe(color, s.glass.rgb, s.grid.rgb, tone, PIPE, d, across, along, vertical ? dropFlow : max(hot, cold), !vertical);
+                color = joint(color, s.glass.rgb, s.grid.rgb, PIPE, d, smoothstep(-5.0, 5.0, drop - trunk), side, v, h);
             }
             float2 c = float2(PORT - 14, line), q = p - c;
             float total = max(max(s.inflow.x, s.inflow.y), max(s.inflow.z, s.inflow.w));
@@ -164,7 +169,7 @@ enum TankShader {
             float2 q = p - float2((linkLeft + linkRight) / 2, linkY);
             float half_ = (linkRight - linkLeft) / 2;
             float d = min(box(q, float2(half_ + 4, 5), 1), box(float2(abs(q.x) - half_, q.y), float2(4, 9), 2));
-            color = mix(color, pipe(color, s.glass.rgb, s.grid.rgb, s.liquid.rgb, PIPE, d, q.y, p.x - s.link.y, s.link.x, true), s.tanks[4].info.z > 0.5 ? 0.6 : 1.0);
+            color = mix(color, pipe(color, s.glass.rgb, s.grid.rgb, s.liquid.rgb, PIPE, d, q.y, p.x, -s.link.y, s.link.x, water.place.z), s.tanks[4].info.z > 0.5 ? 0.6 : 1.0);
         }
 
         for (int t = 0; t < 5; t++) {
@@ -201,12 +206,16 @@ enum TankShader {
                     float bend = (noise(float2(born * 2.6, 5)) - 0.5) * 7 * saturate(fall / 170);
                     float x = middle - bend;
                     // Makin cepat makin ramping, lalu melebar sedikit saat menekan permukaan.
-                    float wide = (1.2 + 4.8 * sqrt(flow)) * sqrt(FALL_SPEED / v) * 1.18;
-                    float bulge = noise(float2(born * 13, 11 + (x > 0 ? 3 : 0))) - 0.5;
-                    wide *= 1 + bulge * 0.62;
-                    // Aliran kecil terputus menjadi tetesan.
-                    float gap = noise(float2(born * 15, 29)) - (0.62 - flow * 1.9);
-                    wide *= smoothstep(-0.16, 0.10, gap);
+                    float neck = 1.2 + 4.8 * sqrt(flow), wide = neck * sqrt(FALL_SPEED / v) * 1.18;
+                    wide *= 1 + (noise(float2(born * 13, 11 + (x > 0 ? 3 : 0))) - 0.5) * 0.36;
+                    // Plateau-Rayleigh: tegangan permukaan mencekik pancuran setiap 9 kali jari-jarinya. Cekikannya tumbuh
+                    // eksponensial dan jauh lebih cepat di pancuran tipis, jadi yang kecil putus menjadi butiran di tengah jalan.
+                    float beat = fract(born * BEAD_RATE + 0.5 * noise(float2(born * 2.0, 29)));
+                    float choke = 0.04 * exp(min(T * 13 * pow(BEAD_NECK / neck, 1.5), 4.5));
+                    wide *= sqrt(max(1 - 1.4 * min(choke, 1.2) * cos(beat * 2 * M_PI_F), 0.0));
+                    // Isi satu ruas yang putus membulat menjadi butir berjari-jari 1,89 kali pancurannya.
+                    float along = (beat - 0.5) / BEAD_RATE * v / 1.5, bead = 1.89 * neck * 0.8;
+                    wide = mix(wide, sqrt(max(bead * bead - along * along, 0.0)), smoothstep(0.8, 1.8, choke));
                     wide += 9 * flow * exp(-max(y - top, 0.0) * 0.30);
                     float body_ = smoothstep(0.8, -0.8, abs(x) - wide) * smoothstep(0.4, 1.0, wide);
                     float side = x / max(wide, 0.6);
@@ -280,6 +289,12 @@ enum TankShader {
             float2 way = sprite.motion.xy / speed;
             float stretch = 1 + min(speed / 210, 0.9);
             offset = way * corner.x * stretch + float2(-way.y, way.x) * corner.y / sqrt(stretch);
+        }
+        if (sprite.color.w < 0.5) {
+            // Gelembung pipih tegak lurus arah geraknya, dengan isi yang tetap.
+            float2 major = float2(cos(sprite.motion.x), sin(sprite.motion.x));
+            float squash = pow(max(sprite.motion.y, 1.0), 1.0 / 3);
+            offset = major * corner.x * squash + float2(-major.y, major.x) * corner.y / (squash * squash);
         }
         float2 p = (sprite.place.xy + offset) / s.view.zw;
         Vertex out;

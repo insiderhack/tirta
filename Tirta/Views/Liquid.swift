@@ -52,76 +52,145 @@ enum Liquid {
         return color * (1 - 0.15 * exp(-d * d / 20) * smoothstep(9.0, 5.0, d) * (0.6 + 0.4 * n.y));
     }
 
+    // MARK: Air di dalam pipa
+
     // Tinggi rata-rata permukaan air di pipa mendatar, dihitung dari garis tengahnya (positif = ke bawah).
+    // Hubungan deras dan kedalaman pipa bundar yang terisi sebagian (Manning, didekati dengan kosinus).
     float waterline(float flow, float thick) {
-        return mix((thick - 1.1) * 0.75, -(thick - 1.1) * 0.62, saturate(flow * 1.15));
+        float depth = 0.94 * acos(1 - 2 * saturate(flow)) / M_PI_F;
+        return (thick - 1.1) * (1 - 2 * depth);
     }
-    // Pipa kaca dengan cairan di dalamnya. `along` = posisi searah aliran, `flow` = derasnya, `thick` = setengah tebal pipa.
-    float3 pipe(float3 color, float3 glass, float3 grid, float3 tone, float thick, float d, float across, float along, float flow, bool level, bool mirrored = false) {
-        float2 n = level ? float2(0, sign(across)) : float2(mirrored ? -sign(across) : sign(across), 0);
-        if (d > 1.5) return glassShadow(color, d, n);
-        color = mix(color, glass, smoothstep(0.6, -0.6, d) * 0.55);
-        float body = smoothstep(0.02, 0.30, flow);
-        if (body > 0 && d < 0) {
-            float bore = thick - 1.1;
-            float swell = noise(float2(along * 0.030, 3)) - 0.5, chop = noise(float2(along * 0.085, 9)) - 0.5;
-            // Pipa mendatar terisi dari dasar dengan permukaan beriak; pipa tegak terisi dari tengah.
-            float brim = waterline(flow, thick) + (swell * 3.6 + chop * 1.8) * (1 - 0.45 * flow) * thick / 6;
-            float depth = level ? across - brim : mix(1.4, bore, saturate(flow * 1.1 + swell * 0.5)) - abs(across);
-            float fluid = smoothstep(-0.6, 0.6, depth);
-            float3 c = tone * (1.04 - 0.16 * saturate(abs(across) / bore));
-            // Guratan cahaya memanjang searah aliran, dan garis terang di permukaan.
-            float streak = smoothstep(0.52, 0.86, noise(float2(along * 0.035, across * 0.42 + 20)));
-            c += 0.20 * streak;
-            if (level) c = mix(c, float3(1), smoothstep(1.7, 0.5, depth) * 0.42);
-            // Gelembung kecil yang ikut hanyut.
-            float cell = floor(along / 23), seed = hash(float2(cell, 47));
-            float2 bead = float2((fract(along / 23) - 0.3 - 0.4 * seed) * 23, across - bore * (0.15 + 0.55 * seed));
-            c += 0.34 * smoothstep(0.9, 0.2, abs(length(bead) - 1.3)) * step(0.45, seed) * smoothstep(1.0, 2.4, depth);
-            color = mix(color, c, fluid * body);
-        }
-        // Kilau panjang di punggung pipa, lalu tepi kacanya.
-        color += 0.10 * smoothstep(1.5, 0.0, abs((mirrored ? -across : across) + thick * 0.45)) * step(d, -0.8);
-        return glassEdge(color, grid, d, n, thick * 0.7, 0.8);
+    // Riak halus, -1...1. Tiga gelombang menumpang arus dengan laju dari rumus riak air dangkal,
+    // w2 = (g k + s k3 / r) tanh(k h): yang pendek merambat lebih cepat, jadi bentuknya terus berubah.
+    float ripple(float s, float shift, float t) {
+        float bend = 6.3 * noise(float2((s + shift) * 0.014, 3));
+        float at = s + shift;
+        return 0.54 * sin(at * 0.075 + bend - 1.2 * t) + 0.31 * sin(at * 0.15 - bend * 0.6 - 3.0 * t) + 0.15 * sin(at * 0.30 + bend * 1.3 - 7.9 * t);
+    }
+    // Air di satu titik pipa: warna dan seberapa penuh. `s` = jarak dari hulu, `shift` = jarak yang sudah dialirkan,
+    // `flow` = derasnya, `thick` = setengah tebal pipa, `t` = jam yang sama di semua kanvas.
+    float4 stream(float3 tone, float thick, float across, float s, float shift, float flow, bool level, float t) {
+        // Aliran yang mengecil menipis sampai habis, tidak memudar.
+        float body = smoothstep(0.0, 0.025, flow), bore = thick - 1.1;
+        if (body <= 0) return 0;
+        float wave = ripple(s, shift, t), calm = (1 - 0.6 * saturate(flow)) * smoothstep(0.0, 0.22, flow);
+        // Pipa mendatar terisi dari dasar; pipa tegak berupa kucuran yang melebar sampai memenuhi pipa.
+        float depth = level ? across - waterline(flow, thick) - wave * 1.15 * calm * thick / 6
+                            : (bore + 0.4) * sqrt(saturate(flow * 1.2)) + wave * 0.7 * calm - abs(across - wave * 0.6 * calm);
+        float cover = smoothstep(-0.8, 0.8, depth) * body;
+        if (cover <= 0) return 0;
+
+        // Dua lapis arus dengan kecepatan berbeda yang saling membelokkan. Polanya juga berubah pelan, tidak sekadar bergeser.
+        float2 drift = 1.4 * float2(cos(t * 0.2), sin(t * 0.2));
+        float slow = noise(float2((s + shift) * 0.020, across * 0.13 + 20) + drift);
+        float fast = noise(float2((s + shift * 1.35) * 0.042 + slow * 1.6, across * 0.26 + 50) - drift);
+        // Air di tengah pipa lebih cepat daripada yang bergesekan dengan dindingnya.
+        float round_ = across / bore, core = saturate(1 - round_ * round_);
+        float silk = smoothstep(0.22, 0.80, mix(slow, fast, 0.2 + 0.45 * core));
+        float3 c = tone * (0.95 + 0.15 * silk - 0.13 * round_ * round_) + 0.07 * silk * silk;
+        // Seutas cahaya yang meliuk mengikuti arus.
+        float gleam = across - bore * (1.5 * (slow - 0.5) + (level ? 0.25 : 0.0));
+        c += 0.17 * exp(-gleam * gleam / 1.3) * smoothstep(0.40, 0.80, fast);
+        if (level) c = mix(c, float3(1), smoothstep(2.0, 0.5, depth) * (0.27 + 0.10 * wave));
+        // Gelembung kecil dengan ukuran dan jarak berbeda-beda. Di pipa mendatar ia terapung dekat permukaan.
+        float at = (s + shift * 1.1) / 37, seed = hash(float2(floor(at), 47));
+        float size = 0.8 + 0.8 * fract(seed * 13.7);
+        float lift = level ? depth - size - 1.3 - 1.6 * fract(seed * 7.3) : across - bore * (fract(seed * 7.3) - 0.5);
+        float far = length(float2((fract(at) - 0.25 - 0.5 * seed) * 37, lift));
+        c += (0.20 * smoothstep(1.0, 0.0, abs(far - size)) + 0.10 * smoothstep(size, 0.0, far)) * step(0.4, seed) * smoothstep(1.2, 2.6, depth);
+        return float4(c, cover);
     }
 
-    // Satu pipa, dua aliran berlawanan arah: biru masuk ke Mac, toska keluar. Tebalnya sesuai derasnya.
-    // `along` = posisi pada pola air untuk masing-masing aliran.
-    float3 twin(float3 color, float3 glass, float3 grid, float3 blue, float3 teal, float thick, float d, float across,
-                float2 along, float2 flow, bool level, float least) {
+    // Kaca pipa beserta airnya. `turn` = 0 di pipa tegak, 1 di pipa mendatar, dan di antaranya di tikungan.
+    // `side` = posisi dari garis tengah pipa tegak (x) dan pipa mendatar (y); `v` dan `h` = air masing-masing.
+    float3 joint(float3 color, float3 glass, float3 grid, float thick, float d, float turn, float2 side, float4 v, float4 h) {
+        float2 n = normalize(select(float2(-1), float2(1), side >= 0) * float2(1 - turn, turn) + 1e-5);
+        if (d > 1.5) return glassShadow(color, d, n);
+        color = mix(color, glass, smoothstep(0.6, -0.6, d) * 0.55);
+        // Di tikungan kedua air menyatu: kucuran jatuh ke genangan, dan warnanya melebur.
+        float wet = max(v.a, h.a);
+        if (wet > 0) {
+            float fromV = v.a * (1.001 - turn), fromH = h.a * (turn + 0.001);
+            color = mix(color, (v.rgb * fromV + h.rgb * fromH) / (fromV + fromH), wet * smoothstep(-0.1, -1.1, d));
+        }
+        // Kilau panjang di punggung pipa, lalu tepi kacanya.
+        float2 gloss = smoothstep(1.6, 0.0, abs(side + thick * 0.45));
+        color += 0.10 * mix(gloss.x, gloss.y, turn) * step(d, -0.8);
+        return glassEdge(color, grid, d, n, thick * 0.7, 0.8);
+    }
+    // Satu pipa lurus dengan satu aliran.
+    float3 pipe(float3 color, float3 glass, float3 grid, float3 tone, float thick, float d, float across, float s, float shift, float flow, float t) {
+        float4 h = d < 0 ? stream(tone, thick, across, s, shift, flow, true, t) : 0;
+        return joint(color, glass, grid, thick, d, 1, float2(0, across), 0, h);
+    }
+
+    // Dua aliran berlawanan arah dalam satu pipa: biru masuk ke Mac, toska keluar. Tebalnya sesuai derasnya.
+    float4 twin(float3 blue, float3 teal, float thick, float across, float s, float2 shift, float2 flow, bool level, float least, float t) {
         float share = flow.y / max(flow.x + flow.y, 0.001), full = max(min(flow.x + flow.y, 1.0), least);
         // Biru di sisi atas pipa mendatar; di pipa tegak sisi kanan, supaya tidak bertukar tempat di belokan.
-        float border = mix(thick, level ? waterline(full, thick) : -thick, share) + (noise(float2(along.x * 0.05, 31)) - 0.5) * 10 * share * (1 - share);
-        float lane = smoothstep(-0.7, 0.7, across - border);
-        return pipe(color, glass, grid, mix(blue, teal, lane), thick, d, across, lane > 0.5 ? along.y : along.x,
-                    full, level, !level);
+        float border = mix(thick, level ? waterline(full, thick) : -thick, share) + ripple(s, shift.x, t) * 5 * share * (1 - share);
+        float lane = smoothstep(-1.0, 1.0, across - border);
+        float4 a = lane < 1 ? stream(blue, thick, across, s, shift.x, full, level, t) : 0;
+        float4 b = lane > 0 ? stream(teal, thick, across, s, shift.y, full, level, t) : 0;
+        return mix(a, b, lane);
     }
 
     // Ruas pipa dari `Plumbing.swift`; susunannya sama dengan `PipeRun`.
-    struct Run { float4 ends, water, before, shape; };
+    struct Run { float4 ends, water, path, shape, joining; };
 
-    // Menggambar semua ruas sebagai satu instalasi: kacanya menyatu di sambungan, airnya mengikuti ruas terdekat.
-    float3 network(float3 color, constant Run *runs, int count, float2 p, float3 glass, float3 grid, float3 blue, float3 teal) {
+    // Derasnya biru dan toska di jarak `s` dari hulu, dibaca dari air yang sedang berjalan di jalur itu.
+    float2 carried(constant Run &run, constant float2 *cells, float s) {
+        float2 place = mix(float2(s), run.water.y - s, run.path.xy) / run.joining.w + 1 - run.shape.w;
+        place = clamp(place, 0.0, run.joining.z - 1.001);
+        int2 i = int2(place) + int(run.water.x);
+        float2 f = fract(place), flow = float2(mix(cells[i.x].x, cells[i.x + 1].x, f.x), mix(cells[i.y].y, cells[i.y + 1].y, f.y));
+        // Air dari pipa yang bergabung naik bertahap, supaya permukaannya tidak meloncat di pertemuan.
+        return max(flow - run.joining.xy * (1 - smoothstep(-6.0, 16.0, s)), 0.0);
+    }
+
+    // Menggambar semua ruas sebagai satu instalasi: kaca dan airnya menyatu di sambungan.
+    float3 network(float3 color, constant Run *runs, constant float2 *cells, int count, float2 p, float3 glass, float3 grid, float3 blue, float3 teal, float t) {
         const float THICK = 6;
-        float2 kinds = 1e3;                 // tegak dan mendatar dipisah: hanya sikunya yang dilengkungkan
-        float best = 1e3;
-        int near = -1;
+        float2 kinds = 1e3;                 // jarak ke ruas tegak dan mendatar terdekat
+        int2 near = -1;
         for (int i = 0; i < count; i++) {
             float2 a = runs[i].ends.xy, b = runs[i].ends.zw, at = p - (a + b) / 2, half_ = (b - a) / 2 + THICK;
             if (any(abs(at) > half_ + 14)) continue;
             float d = box(at, half_, THICK);
             float collar = runs[i].shape.z;
             if (collar > 0) d = min(d, box(p - float2(a.x, collar < 1.5 ? a.y + 3 : b.y - 5), float2(THICK + 4, 3), 2));
-            if (runs[i].shape.x > 0.5) kinds.y = min(kinds.y, d); else kinds.x = min(kinds.x, d);
-            if (d < best) { best = d; near = i; }
+            int kind = runs[i].shape.x > 0.5 ? 1 : 0;
+            if (d < kinds[kind]) { kinds[kind] = d; near[kind] = i; }
         }
         float all = smin(kinds.x, kinds.y, 5);
-        if (near < 0 || all > 9) return color;
-        constant Run &run = runs[near];
-        bool level = run.shape.x > 0.5;
-        float2 flow = mix(run.before.xy, run.water.xy, level ? smoothstep(-6.0, 16.0, p.x - run.ends.x) : 1.0);
-        return twin(color, glass, grid, blue, teal, THICK, all, level ? p.y - run.ends.y : run.ends.x - p.x,
-                    (level ? p.x : p.y) + run.water.zw, flow, level, run.shape.y);
+        if (all > 9) return color;
+        float4 water[2] = { 0, 0 };
+        float2 side = 0;
+        float full = 0;                     // isi pipa mendatar
+        for (int kind = 0; kind < 2; kind++) {
+            if (near[kind] < 0) continue;
+            constant Run &run = runs[near[kind]];
+            bool level = kind == 1;
+            side[kind] = level ? p.y - run.ends.y : p.x - run.ends.x;
+            if (all > 0) continue;
+            float s = run.path.w + run.path.z * (level ? p.x : p.y);
+            float2 flow = carried(run, cells, s);
+            if (level) full = max(min(flow.x + flow.y, 1.0), run.shape.y);
+            if (kinds[kind] > 0.5) continue;
+            water[kind] = twin(blue, teal, THICK, level ? side.y : -side.x, s,
+                               run.water.zw, flow, level, run.shape.y, t);
+            water[kind].a *= smoothstep(0.5, -0.7, kinds[kind]);
+        }
+        // Pipa yang turun dari ujung pipa mendatar: airnya melengkung jatuh dari permukaan, tidak menonjol di atasnya.
+        if (near.x >= 0 && near.y >= 0 && water[0].a > 0) {
+            constant Run &fall = runs[near.x], &pool = runs[near.y];
+            if (abs(fall.ends.y - pool.ends.y) < 1) {
+                float outward = max(side.x * (fall.ends.x > (pool.ends.x + pool.ends.z) / 2 ? 1 : -1) + 2, 0.0);
+                water[0].a *= smoothstep(-0.8, 1.2, side.y - waterline(full, THICK) - outward * outward * 0.09);
+                water[1].a *= smoothstep(-0.8, 1.2, side.y - waterline(full, THICK) - outward * outward * 0.09);
+            }
+        }
+        return joint(color, glass, grid, THICK, all, smoothstep(-5.0, 5.0, kinds.x - kinds.y), side, water[0], water[1]);
     }
     """
 }

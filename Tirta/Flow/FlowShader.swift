@@ -93,7 +93,7 @@ enum FlowShader {
             float d = abs(across) - 5;
             d = min(d, box(float2(p.x - aquarium - 1, across), float2(3, 8), 2));
             d = min(d, box(float2(p.x - left + 1, across), float2(3, 8), 2));
-            if (d < 9) color = pipe(color, s.glass.rgb, s.grid.rgb, s.first.rgb, 5, d, across, p.x + s.place.z, s.place.w, true);
+            if (d < 9) color = pipe(color, s.glass.rgb, s.grid.rgb, s.first.rgb, 5, d, across, p.x, s.place.z, s.place.w, water.place.z);
         }
         float2 size = float2(width, high - 2) / 2, center = p - float2(left + width / 2, high / 2);
         float shell = box(center, size, 16);
@@ -143,10 +143,16 @@ enum FlowShader {
         float r = length(q), angle = atan2(q.y, q.x), total = s.sink.w;
         if (r > 19) return color;
         color = mix(color, s.glass.rgb, smoothstep(15.6, 14.4, r));
+        // Air dari pipa masuk dari kiri, melingkar sambil menipis, lalu jatuh ke lubang di tengah.
+        float wet = smoothstep(0.0, 0.10, total), hole = 3.4 + 1.2 * total, wall = atan2(q.y, -q.x);
+        float turn = wall < 0 ? wall + 2 * M_PI_F : wall;                       // 0 di mulut pipa, searah putaran
+        float shore = mix(14.2, hole + 1.5, smoothstep(0.0, 1.0, turn / (2 * M_PI_F)) * (1 - total * 0.7));
         float spiral = 0.5 + 0.5 * sin(angle * 3 + 9 * log(max(r, 1.0)) + s.sink.z);
+        float pool = smoothstep(0.8, -0.8, r - shore) * wet;
+        color = mix(color, s.first.rgb * (0.62 + 0.38 * smoothstep(hole, 12.0, r)), pool);
         float arms = smoothstep(0.35, 0.95, spiral) * smoothstep(14.5, 11.0, r) * smoothstep(2.0, 6.0, r);
-        color = mix(color, mix(s.grid.rgb, s.first.rgb + 0.10, smoothstep(0.0, 0.3, total)), arms * (0.55 + 0.45 * total));
-        color = mix(color, s.surface.rgb * 0.45, smoothstep(4.6, 2.6, r));
+        color = mix(color, mix(s.grid.rgb, s.first.rgb + 0.22, wet), arms * mix(0.55, 0.75 * pool, wet));
+        color = mix(color, s.surface.rgb * 0.30, smoothstep(hole + 1.2, hole - 1.0, r));
         color = glassEdge(color, s.grid.rgb, r - 15, q / max(r, 0.1), 5, 0.7);
         float notch = smoothstep(0.18, 0.30, abs(fract(angle / (2 * M_PI_F) * 12) - 0.5));
         return mix(color, mix(s.grid.rgb, s.first.rgb, total * 0.8), smoothstep(1.3, 0.5, abs(r - 16.2)) * notch);
@@ -154,11 +160,11 @@ enum FlowShader {
 
     fragment float4 flow(float4 at [[position]], constant Scene &s [[buffer(0)]], constant float *v [[buffer(1)]],
                          constant Water &water [[buffer(2)]], constant float *load [[buffer(3)]],
-                         constant Run *runs [[buffer(4)]]) {
+                         constant Run *runs [[buffer(4)]], constant float2 *cells [[buffer(5)]]) {
         float2 p = at.xy / s.view.x;
         float3 color = backdrop(p, water);
         float mid = floor(s.place.y / 2) + 0.5, reach = mid - 1.5, time = s.view.y;
-        color = network(color, runs, int(s.timing.w), p, s.glass.rgb, s.grid.rgb, s.first.rgb, s.second.rgb);
+        color = network(color, runs, cells, int(s.timing.w), p, s.glass.rgb, s.grid.rgb, s.first.rgb, s.second.rgb, water.place.z);
         color = whirl(color, s, p);
         p.y -= s.place.x;                   // mulai sini y dihitung dari atas wadah
         if (p.y < -9) return float4(color, 1);
@@ -183,9 +189,8 @@ enum FlowShader {
                 if (p.x < end + 2 && abs(across) < 14) {
                     float body = max(abs(across) - 5, p.x - end);
                     float collar = box(float2(p.x - right - 1, p.y - path), float2(3, 8), 2);
-                    float along = p.x + (top ? 1 : -1) * s.travel[series];
                     color = pipe(color, s.glass.rgb, s.grid.rgb, top ? s.first.rgb : s.second.rgb, 5,
-                                 min(body, collar), across, along, s.level[series], true);
+                                 min(body, collar), across, p.x, (top ? 1 : -1) * s.travel[series], s.level[series], water.place.z);
                 }
                 float ring = length(p - port);
                 float busy = max(s.level[(c - 1) * 2], s.level[(c - 1) * 2 + 1]);

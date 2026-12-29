@@ -3,7 +3,6 @@ import SwiftUI
 struct DashboardView: View {
     @Bindable var monitor: SystemMonitor
     @State private var hovered: String?
-    @State private var pinned: String?
     /// Tangki yang daftar "Aplikasi lain"-nya sedang terbuka, dan tempat munculnya.
     @State private var opened: String?
     @State private var anchor = CGRect.zero
@@ -12,7 +11,7 @@ struct DashboardView: View {
         let frame = monitor.frame
         let verdict = Verdict(frame)
         let apps = frame.list.apps
-        let chosen = [hovered, pinned].compactMap { id in apps.first { $0.id == id } }.first
+        let chosen = [hovered, monitor.pinned].compactMap { id in apps.first { $0.id == id } }.first
         let subject = chosen ?? verdict.suspect
         let tanks = Tank.all(frame, focus: subject?.id)
 
@@ -47,8 +46,8 @@ struct DashboardView: View {
                             + Lettering.amount(Format.percent(subject.cpu), 14) + Text(" CPU   ")
                             + Lettering.amount(Format.memory(subject.memory), 14) + Text(" memori"))
                             .lineLimit(1)
-                        if pinned != nil {
-                            Button("Lepas sorotan") { pinned = nil }
+                        if monitor.pinned != nil {
+                            Button("Lepas sorotan") { monitor.pinned = nil }
                                 .buttonStyle(.plain).underline().foregroundStyle(Theme.ink.color)
                         }
                     } else {
@@ -123,7 +122,7 @@ struct DashboardView: View {
                 if let tank = tanks.first(where: { $0.id == opened }), let layer = tank.layers.first(where: \.opens) {
                     OthersList(tank: tank.id, layer: layer) { id in
                         opened = nil
-                        pinned = id
+                        monitor.pinned = id
                     }
                 }
             }
@@ -176,5 +175,5 @@ struct DashboardView: View {
         opened = tank.id
     }
 
-    private func toggle(_ id: String) { pinned = pinned == id ? nil : id }
+    private func toggle(_ id: String) { monitor.pinned = monitor.pinned == id ? nil : id }
 }

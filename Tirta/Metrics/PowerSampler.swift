@@ -5,8 +5,27 @@ import IOKit.ps
 /// Baterai dan daya yang sedang dipakai. Mac tanpa baterai hanya melaporkan dayanya.
 struct PowerSampler {
     private let smc = SMC()
+    private var steady = Steady()
 
-    func sample() -> PowerUsage {
+    /// Sensor daya menghitung sejak terakhir dibaca, oleh aplikasi mana pun. Jadi angkanya bisa melonjak,
+    /// atau 0 kalau baru saja dibaca aplikasi lain. Karena itu dirata-ratakan, dan pembacaan kosong yang sebentar dilewati.
+    struct Steady {
+        private var value: Double?, isWhole = false, misses = 0
+
+        mutating func add(_ reading: Double?, isWhole: Bool) -> (watts: Double?, isWhole: Bool) {
+            if let reading {
+                // Daya chip dan daya seluruh Mac tidak boleh tercampur.
+                let old = isWhole == self.isWhole ? value : nil
+                (value, self.isWhole, misses) = (old.map { $0 + (reading - $0) * 0.3 } ?? reading, isWhole, 0)
+            } else {
+                misses += 1
+                if misses > 5 { value = nil }
+            }
+            return (value, self.isWhole)
+        }
+    }
+
+    mutating func sample() -> PowerUsage {
         let info = IOPSCopyPowerSourcesInfo().takeRetainedValue()
         let sources = IOPSCopyPowerSourcesList(info).takeRetainedValue() as [CFTypeRef]
         let battery = sources.lazy.compactMap {
@@ -16,11 +35,9 @@ struct PowerSampler {
         var power = PowerUsage(battery: battery)
         // Daya seluruh Mac: dari SMC, atau dari arus baterai saat tidak dicolok.
         // Banyak Mac Intel hanya melaporkan daya chipnya.
-        if let whole = reading("PSTR") ?? (battery?.isPlugged == false ? Self.batteryDrain() : nil) {
-            (power.watts, power.isWhole) = (whole, true)
-        } else {
-            power.watts = ["PCPT", "PCPR", "PC0R"].lazy.compactMap(reading).first
-        }
+        let whole = reading("PSTR") ?? (battery?.isPlugged == false ? Self.batteryDrain() : nil)
+        let chip = whole == nil ? ["PCPT", "PCPR", "PC0R"].lazy.compactMap { [self] in reading($0) }.first : nil
+        (power.watts, power.isWhole) = steady.add(whole ?? chip, isWhole: whole != nil)
         return power
     }
 

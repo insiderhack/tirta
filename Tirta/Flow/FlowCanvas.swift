@@ -100,17 +100,17 @@ final class FlowRenderer: NSObject, SceneRenderer {
         pass.colorAttachments[0].storeAction = .store
         guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
         let layout = FlowLayout(size: input.surface.size), dark = input.surface.dark
-        var (runs, drained) = plumbing.runs(layout, width: input.surface.size.width, flows, live: travel)
-        Plumbing.shared.withLock { [runs] in $0 = runs }
+        var picture = plumbing.picture(layout, width: input.surface.size.width, live: travel)
+        Plumbing.shared.withLock { [picture] in $0 = picture }
         let sink = Plumbing.sink(layout, input.surface.size.width)
         var scene = Scene(
             view: SIMD4(Float(drawable.texture.width) / Float(input.surface.size.width), time, Float(input.surface.size.width), Float(input.surface.size.height)),
             surface: Theme.surface.vector(dark: dark), glass: Theme.glass.vector(dark: dark), grid: Theme.grid.vector(dark: dark),
             first: Theme.liquid.vector(dark: dark), second: Theme.second.vector(dark: dark),
-            level: level, travel: travel, timing: SIMD4(slide, Float(input.samples % 1024), Float(FlowLayout.live), Float(runs.count)),
+            level: level, travel: travel, timing: SIMD4(slide, Float(input.samples % 1024), Float(FlowLayout.live), Float(picture.runs.count)),
             lefts: SIMD4(layout.plots.map { Float($0.minX) } + [0]), widths: SIMD4(layout.plots.map { Float($0.width) } + [0]),
-            place: SIMD4(Float(layout.plots[0].minY), Float(layout.plots[0].height), plumbing.cpuTravel, flows.cpu),
-            sink: SIMD4(Float(sink.x), Float(sink.y), plumbing.spin, drained.max()),
+            place: SIMD4(Float(layout.plots[0].minY), Float(layout.plots[0].height), plumbing.cpuTravel, plumbing.cpuArrived),
+            sink: SIMD4(Float(sink.x), Float(sink.y), plumbing.spin, plumbing.swallowed),
             rack: SIMD4(Float(layout.rack.minX), Float(layout.rack.width), Float(threads.count), threads.count > 14 ? 2 : 1),
             peak: peak(input.series[0]))
         encoder.setRenderPipelineState(pipeline)
@@ -120,7 +120,8 @@ final class FlowRenderer: NSObject, SceneRenderer {
         encoder.setFragmentBytes(&water, length: MemoryLayout<Backdrop.Water>.stride, index: 2)
         var loads = threads.isEmpty ? [0] : threads
         encoder.setFragmentBytes(&loads, length: MemoryLayout<Float>.stride * loads.count, index: 3)
-        encoder.setFragmentBytes(&runs, length: MemoryLayout<PipeRun>.stride * runs.count, index: 4)
+        encoder.setFragmentBytes(&picture.runs, length: MemoryLayout<PipeRun>.stride * picture.runs.count, index: 4)
+        encoder.setFragmentBytes(&picture.cells, length: MemoryLayout<SIMD2<Float>>.stride * picture.cells.count, index: 5)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
         commands.present(drawable)
@@ -163,11 +164,13 @@ final class FlowRenderer: NSObject, SceneRenderer {
         flows.released = SIMD2(released.y, released.z)
         for index in 0..<3 { flows.expired[index] += (expired(input.series, index) - flows.expired[index]) * ease }
         for index in 0..<3 { scales[index] += (input.scales[index] - scales[index]) * (scales[index] == 1 ? 1 : ease) }
-        guard !input.still else { return 0 }
+        guard !input.still else { plumbing.advance(flows, dt, still: true); return 0 }
         time = (time + dt).truncatingRemainder(dividingBy: 3600)
-        travel += (12 + 95 * level) * dt
-        for index in 0..<4 { travel[index].formTruncatingRemainder(dividingBy: 100_000) }
-        plumbing.advance(flows, dt)
+        for index in 0..<4 {
+            travel[index] += (18 + 95 * level[index]) * Channel.speed(level[index]) * dt
+            travel[index].formTruncatingRemainder(dividingBy: 100_000)
+        }
+        plumbing.advance(flows, dt, still: false)
         return slide
     }
 }

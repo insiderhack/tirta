@@ -1,54 +1,138 @@
 import SwiftUI
 
+/// Dashboard mini di menu bar: tangki, sensor, aliran data, lalu aplikasi teratas.
 struct MenuBarView: View {
     var monitor: SystemMonitor
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         let frame = monitor.frame
         let now = frame.now
         let verdict = Verdict(frame)
-        VStack(alignment: .leading, spacing: 16) {
-            Label(verdict.title, systemImage: verdict.symbol)
-                .font(Lettering.title(14))
-                .fixedSize(horizontal: false, vertical: true)
-            VStack(spacing: 11) {
-                bar("CPU", now.cpu.total)
-                bar("Memori", now.memory.fraction)
-                if now.memory.swapUsed > 0 {
-                    row("Swap", Format.memory(now.memory.swapUsed))
-                }
-                if let gpu = now.gpu { bar("GPU", gpu) }
-                bar("Penyimpanan", now.storage.fraction)
-                if let battery = now.power.battery { bar("Baterai, " + battery.label, battery.level) }
-                if let watts = now.power.watts { row(now.power.isWhole ? "Daya" : "Daya chip", Format.watts(watts)) }
-                if let celsius = now.thermal.celsius { row("Suhu", Format.celsius(celsius)) }
-                if let fan = now.thermal.fastest { row("Kipas", Format.speed(fan.speed)) }
+        let suspect = verdict.suspect
+        VStack(alignment: .leading, spacing: 14) {
+            header(verdict)
+            HStack(spacing: 12) {
+                tank("CPU", now.cpu.total, hot: suspect?.cpu ?? 0)
+                tank("Memori", now.memory.fraction, hot: Double(suspect?.memory ?? 0) / Double(max(now.memory.total, 1)))
+                if let gpu = now.gpu { tank("GPU", gpu) }
+                tank("Penyimpanan", now.storage.fraction)
             }
-            VStack(alignment: .leading, spacing: 7) {
-                Text("Paling banyak bekerja").font(.system(size: 11.5)).foregroundStyle(Theme.quiet.color)
-                ForEach(frame.list.apps.sorted { $0.trend > $1.trend }.prefix(3)) { app in
-                    HStack(spacing: 8) {
-                        if let path = app.path {
-                            Image(nsImage: AppIcons.icon(path)).resizable().frame(width: 18, height: 18)
-                        } else {
-                            Image(systemName: "gearshape").frame(width: 18, height: 18)
-                        }
-                        Text(app.name).lineLimit(1)
-                        Spacer()
-                        Lettering.amount(Format.percent(app.cpu), 14)
+            sensors(now)
+            HStack(alignment: .top, spacing: 20) {
+                flow("Jaringan", "Unduh", now.network.incoming, "Unggah", now.network.outgoing)
+                flow("Disk", "Baca", now.disk.incoming, "Tulis", now.disk.outgoing)
+            }
+            apps(frame.list.apps, suspect?.id)
+            footer
+        }
+        .font(.system(size: 12))
+        .padding(16)
+        .frame(width: 320)
+        .foregroundStyle(Theme.ink.color)
+        .background(LinearGradient(colors: [Theme.current.color, Theme.surface.color], startPoint: .topLeading, endPoint: .center))
+        .background(VisibilityReader { monitor.setVisible($0, .menu) })
+    }
+
+    /// Selalu dua baris, supaya panel tidak berubah tinggi saat kesimpulannya berganti.
+    private func header(_ verdict: Verdict) -> some View {
+        let parts = verdict.title.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+        return HStack(spacing: 10) {
+            Image(systemName: verdict.symbol).font(.system(size: 20, weight: .bold)).frame(width: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(parts[0]).font(Lettering.title(15, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(parts.count > 1 ? parts[1] : verdict.suspect.map { "\(verdict.suspectLabel): \($0.name)" } ?? " ")
+                    .foregroundStyle(Theme.quiet.color).lineLimit(1)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func tank(_ name: String, _ level: Double, hot: Double = 0) -> some View {
+        let (value, unit) = Lettering.split(Format.percent(level))
+        return VStack(spacing: 5) {
+            MiniTank(level: level, hot: hot).frame(height: 74)
+            HStack(alignment: .top, spacing: 2) {
+                FadingText(text: value, font: Lettering.numeral(27, .heavy), color: Theme.ink, level: level)
+                FadingText(text: unit, font: Lettering.numeral(13, .bold), color: Theme.quiet)
+            }
+            .fixedSize().frame(height: 24)
+            Text(name).font(.system(size: 11.5, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8).frame(height: 14)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(name) \(Format.percent(level))")
+    }
+
+    /// Hanya sensor yang dilaporkan Mac ini.
+    @ViewBuilder private func sensors(_ now: Snapshot) -> some View {
+        let items: [(name: String, amount: String, hot: Bool)] = [
+            now.power.battery.map { ($0.isPlugged || $0.minutesLeft == nil ? "Baterai" : $0.label, Format.percent($0.level), $0.isLow) },
+            now.power.watts.map { (now.power.isWhole ? "Daya" : "Daya chip", Format.watts($0), false) },
+            now.thermal.celsius.map { ("Suhu", Format.celsius($0), now.thermal.label == "panas") },
+            now.thermal.fastest.map { ("Kipas", Format.speed($0.speed), false) },
+            now.memory.swapUsed > 0 ? ("Swap", Format.memory(now.memory.swapUsed), false) : nil
+        ].compactMap { $0 }
+        if !items.isEmpty {
+            HStack(spacing: 0) {
+                ForEach(items, id: \.name) { item in
+                    VStack(spacing: 2) {
+                        Lettering.amount(item.amount, 14, ink: item.hot ? Theme.inkHeat.color : Theme.ink.color)
+                        Text(item.name).font(Lettering.note(11)).foregroundStyle(Theme.quiet.color)
+                    }
+                    .lineLimit(1).minimumScaleFactor(0.75)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .padding(.vertical, 8).padding(.horizontal, 4)
+            .background(Theme.glass.color.opacity(0.7), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.grid.color) }
+        }
+    }
+
+    private func flow(_ title: String, _ first: String, _ incoming: Double, _ second: String, _ outgoing: Double) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(Lettering.title(11.5))
+            ForEach([(first, incoming, Theme.liquid), (second, outgoing, Theme.second)], id: \.0) { name, rate, tint in
+                HStack(spacing: 5) {
+                    Capsule().fill(tint.color).frame(width: 4, height: 10)
+                    Text(name).foregroundStyle(Theme.quiet.color)
+                    Spacer(minLength: 2)
+                    Lettering.amount(Format.rate(rate), 12)
+                }
+                .font(.system(size: 11)).lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func apps(_ all: [AppUsage], _ suspect: String?) -> some View {
+        let top = all.sorted { $0.trend > $1.trend }.prefix(4)
+        let most = max(top.map(\.cpu).max() ?? 0, 0.0001)
+        return VStack(alignment: .leading, spacing: 3) {
+            Text("Paling banyak bekerja").font(Lettering.title(11.5)).padding(.bottom, 2)
+            VStack(spacing: 3) {
+                ForEach(top) { app in
+                    MiniAppRow(app: app, share: app.cpu / most, isSuspect: app.id == suspect) {
+                        monitor.pinned = app.id
+                        showDashboard()
                     }
                 }
             }
-            HStack {
-                Button("Buka dashboard") {
-                    openWindow(id: "dashboard")
-                    NSApp.activate(ignoringOtherApps: true)
-                }
-                Spacer()
+            // Tempatnya sudah disiapkan sejak awal, jadi panel tidak meloncat saat daftarnya terisi.
+            .frame(height: 4 * MiniAppRow.height + 3 * 3, alignment: .top)
+        }
+    }
+
+    private var footer: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Button { showDashboard() } label: { Text("Buka dashboard").fontWeight(.semibold).frame(maxWidth: .infinity) }
                 Button("Keluar") { NSApp.terminate(nil) }
             }
+            .buttonStyle(GlassButton())
             HStack {
                 CreditLink("Tirta " + AppInfo.version, AppInfo.releases, help: "Lihat semua versi di GitHub")
                 Spacer()
@@ -56,39 +140,59 @@ struct MenuBarView: View {
             }
             .font(.system(size: 11))
         }
-        .font(.system(size: 13))
-        .padding(18)
-        .frame(width: 300)
-        .foregroundStyle(Theme.ink.color)
-        .background(Theme.surface.color)
-        .background(VisibilityReader { monitor.setVisible($0, .menu) })
     }
 
-    private func row(_ label: String, _ amount: String) -> some View {
-        HStack {
-            Text(label)
-            Spacer()
-            Lettering.amount(amount, 14)
-        }
-        .accessibilityElement(children: .combine)
+    private func showDashboard() {
+        openWindow(id: "dashboard")
+        NSApp.activate(ignoringOtherApps: true)
     }
+}
 
-    private func bar(_ label: String, _ value: Double) -> some View {
-        VStack(spacing: 5) {
-            HStack {
-                Text(label)
-                Spacer()
-                Lettering.amount(Format.percent(value), 14)
+/// Satu aplikasi dengan air di belakangnya; diklik untuk membukanya di dashboard.
+private struct MiniAppRow: View {
+    static let height: CGFloat = 27
+    var app: AppUsage
+    /// Dibanding yang teratas, 0...1.
+    var share: Double
+    var isSuspect: Bool
+    var onSelect: () -> Void
+    @State private var pointed = false
+
+    var body: some View {
+        Button(action: onSelect) {
+            HStack(spacing: 8) {
+                Group {
+                    if let path = app.path { Image(nsImage: AppIcons.icon(path)).resizable() } else { Image(systemName: "gearshape") }
+                }
+                .frame(width: 18, height: 18)
+                Text(app.name).fontWeight(isSuspect ? .bold : .medium).lineLimit(1)
+                Spacer(minLength: 4)
+                Lettering.amount(Format.memory(app.memory), 11, ink: Theme.quiet.color)
+                Lettering.amount(Format.percent(app.cpu), 13).frame(width: 40, alignment: .trailing)
             }
-            GeometryReader { area in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.glass.color)
-                    Capsule().fill(Theme.liquid.color).frame(width: max(area.size.width * min(value, 1), 6))
-                        .animation(reduceMotion ? nil : .smooth(duration: 0.6), value: value)
+            .padding(.horizontal, 7)
+            .frame(height: Self.height)
+            .background(alignment: .leading) {
+                GeometryReader { area in
+                    RoundedRectangle(cornerRadius: 7).fill((isSuspect ? Theme.focus : Theme.liquid).color.opacity(0.24))
+                        .frame(width: area.size.width * min(max(share, 0), 1))
                 }
             }
-            .frame(height: 6)
+            .background { RoundedRectangle(cornerRadius: 7).fill(Theme.grid.color.opacity(pointed ? 0.5 : 0)) }
+            .contentShape(Rectangle())
         }
-        .accessibilityElement(children: .combine)
+        .buttonStyle(.plain)
+        .onHover { pointed = $0 }
+        .help("Sorot \(app.name) di dashboard")
+    }
+}
+
+private struct GlassButton: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .padding(.horizontal, 14).frame(height: 28)
+            .background(Theme.glass.color.opacity(configuration.isPressed ? 1 : 0.7), in: Capsule())
+            .overlay { Capsule().strokeBorder(Theme.grid.color) }
+            .contentShape(Capsule())
     }
 }

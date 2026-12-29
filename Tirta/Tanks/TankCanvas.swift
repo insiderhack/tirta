@@ -128,18 +128,19 @@ final class TankRenderer: NSObject, SceneRenderer {
             for particle in fluid.particles where sprites.count < Self.maxSprites {
                 let look = fluid.appearance(of: particle)
                 let sway = particle.kind == .drop ? 0 : fluid.sway(x: particle.x, y: particle.y)
-                let kind: Float = switch particle.kind { case .bubble: 0; case .pop: 1; case .drop: 2 }
+                let kind: Float = switch particle.kind { case .bubble, .rest: 0; case .pop: 1; case .drop: 2 }
+                let motion = kind == 0 ? fluid.shape(of: particle) : SIMD2(particle.velocity.x, -particle.velocity.y)
                 sprites.append(Sprite(place: SIMD4(Float(frame.minX) + particle.x,
                                                    Float(frame.maxY) - particle.y - sway, look.radius, look.alpha),
                                       color: SIMD4(crown.x, crown.y, crown.z, kind),
-                                      motion: SIMD4(particle.velocity.x, -particle.velocity.y, 0, 0)))
+                                      motion: SIMD4(motion.x, motion.y, 0, 0)))
             }
         }
 
         let scale = Float(drawable.texture.width) / Float(max(size.width, 1))
-        var runs = Plumbing.shared.withLock { $0 }
-        let runCount = runs.count
-        if runs.isEmpty { runs = [PipeRun()] }
+        var pipes = Plumbing.shared.withLock { $0 }
+        let runCount = pipes.runs.count
+        if pipes.runs.isEmpty { pipes = .init(runs: [PipeRun()], cells: [.zero]) }
         var scene = Scene(view: SIMD4(scale, time, Float(size.width), Float(size.height)),
                           surface: Theme.surface.vector(dark: dark), glass: Theme.glass.vector(dark: dark),
                           grid: Theme.grid.vector(dark: dark), liquid: Theme.liquid.vector(dark: dark),
@@ -156,7 +157,8 @@ final class TankRenderer: NSObject, SceneRenderer {
         var water = Backdrop.Water(now.surface, time: moment, still: now.still)
         encoder.setFragmentBytes(&water, length: MemoryLayout<Backdrop.Water>.stride, index: 3)
         encoder.setFragmentBytes(&flows, length: MemoryLayout<Float>.stride * flows.count, index: 4)
-        encoder.setFragmentBytes(&runs, length: MemoryLayout<PipeRun>.stride * runs.count, index: 5)
+        encoder.setFragmentBytes(&pipes.runs, length: MemoryLayout<PipeRun>.stride * pipes.runs.count, index: 5)
+        encoder.setFragmentBytes(&pipes.cells, length: MemoryLayout<SIMD2<Float>>.stride * pipes.cells.count, index: 6)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         if !sprites.isEmpty {
             frameIndex = (frameIndex + 1) % spriteBuffers.count
@@ -200,6 +202,6 @@ final class TankRenderer: NSObject, SceneRenderer {
             // Diperlambat dari putaran aslinya supaya mata masih bisa mengikutinya.
             fanAngle = (fanAngle + (1.5 + Float(fan.speed) / 500) * dt).truncatingRemainder(dividingBy: 2 * .pi)
         }
-        travel = (travel + (60 + 130 * inflow) * dt).truncatingRemainder(dividingBy: 100_000)
+        travel = (travel + (60 + 130 * inflow) * Channel.speed(inflow) * dt).truncatingRemainder(dividingBy: 100_000)
     }
 }

@@ -5,8 +5,8 @@ import simd
 enum Fall {
     static let speed: Float = 170, gravity: Float = 1300
     /// Laju ujung air di dalam pipa, titik per detik.
-    static let pipeSpeed: Float = 2200
-    static let samples = 60, rate: Float = 50
+    static let pipeSpeed: Float = 1300
+    static let samples = 72, rate: Float = 50
 
     /// Lama jatuh sejauh `distance` titik.
     static func time(_ distance: Float) -> Float {
@@ -41,14 +41,18 @@ struct FluidSimulation {
         var bottom: Float = 0
         var top: Float = 0
         var spawn: Float = 0
+        /// Urutan gelembung yang sudah lahir, untuk menggilir titik lahirnya.
+        var born = 0
     }
 
     struct Particle {
-        enum Kind { case bubble, pop, drop }
+        enum Kind { case bubble, rest, pop, drop }
         var kind: Kind
         var layer: String
         var x, y, radius: Float
         var velocity = SIMD2<Float>()
+        /// Gerak menyamping dari jalur yang berkelok.
+        var weave: Float = 0
         var age: Float = 0
         var phase: Float = .random(in: 0...6.28)
     }
@@ -191,7 +195,8 @@ struct FluidSimulation {
         layers = next
     }
 
-    /// Persamaan gelombang satu dimensi pada permukaan air.
+    /// Gelombang permukaan satu dimensi. Tegangan permukaan membuat riak pendek merambat lebih cepat,
+    /// dan kekentalan membuatnya lebih cepat hilang daripada ayunan yang panjang.
     private mutating func ripple(_ dt: Float) {
         let count = Self.columns, center = Float(count - 1) / 2
         let steps = max(Int((dt * 100).rounded(.up)), 1), h = dt / Float(steps)
@@ -202,8 +207,10 @@ struct FluidSimulation {
                 for _ in 0..<steps {
                     let jitter = Float.random(in: 0.4...1.6)
                     for i in 0..<count {
-                        let left = y[max(i - 1, 0)], right = y[min(i + 1, count - 1)]
-                        var force = 2200 * (left + right - 2 * y[i]) - 14 * y[i] - 2.4 * v[i]
+                        let a = max(i - 1, 0), b = min(i + 1, count - 1)
+                        let curve = y[a] + y[b] - 2 * y[i]
+                        let stiff = y[max(i - 2, 0)] - 4 * y[a] + 6 * y[i] - 4 * y[b] + y[min(i + 2, count - 1)]
+                        var force = 1900 * curve - 260 * stiff - 14 * y[i] - 1.7 * v[i] + 5 * (v[a] + v[b] - 2 * v[i])
                         if push + pull > 1 {
                             let d = (Float(i) - center) / 2.6
                             force -= (push * jitter + pull) * exp(-d * d)
@@ -233,24 +240,29 @@ struct FluidSimulation {
             layers[index].spawn += pow(activity, 1.2) * thickness * width / 900 * dt
             while layers[index].spawn > 1, particles.count < 110 {
                 layers[index].spawn -= 1
-                // Kebanyakan kecil, sesekali besar, seperti air mendidih.
-                let size = 1.3 + 5.2 * pow(Float.random(in: 0...1), 2.1)
-                let radius = min(size, thickness * 0.3)
-                let start = Float.random(in: 0...1) < 0.65 ? 0 : Float.random(in: 0...0.6)
+                layers[index].born += 1
+                let turn = layers[index].born
+                // Seperti di gelas soda: kebanyakan gelembung lahir berurutan dari beberapa titik tetap di dasar,
+                // dan setiap titik punya ukuran khasnya. Sisanya muncul di mana saja, sesekali besar.
+                let isTrain = turn % 3 != 0, site = Float((turn / 3 * 2 + turn % 3) % 7)
+                func scatter(_ seed: Float) -> Float { (site * 0.618 + seed + Float(index) * 0.27).truncatingRemainder(dividingBy: 1) }
+                let size = isTrain ? 1.1 + 1.9 * scatter(0.4) : 1.3 + 4.6 * pow(Float.random(in: 0...1), 2.1)
+                let radius = min(size, thickness * 0.3), room = max(width - 2 * radius - 6, 1)
                 particles.append(Particle(kind: .bubble, layer: layer.id,
-                                          x: .random(in: radius + 3...max(width - radius - 3, radius + 4)),
-                                          y: layer.bottom + radius + start * thickness, radius: radius))
+                                          x: radius + 3 + room * (isTrain ? scatter(0.13) : .random(in: 0...1)),
+                                          y: layer.bottom + radius + (isTrain ? 0 : .random(in: 0...0.6) * thickness), radius: radius))
             }
         }
         // Percikan di titik jatuhnya air.
         guard landing > 0.06 else { return }
         if Float.random(in: 0...1) < (6 + 44 * landing) * dt { splash(landing) }
-        // Udara yang ikut terseret masuk, terdorong ke bawah lalu naik lagi.
+        // Udara yang ikut terseret masuk: melebar seperti kerucut, dan sedalam dorongan airnya, lalu naik lagi.
         if let top = layers.first, top.top - top.bottom > 16, particles.count < 150,
            Float.random(in: 0...1) < 24 * landing * dt {
             var bubble = Particle(kind: .bubble, layer: top.id, x: width / 2 + .random(in: -5...5), y: level - 9,
                                   radius: 0.9 + 2.4 * pow(.random(in: 0...1), 2))
-            bubble.velocity = SIMD2(.random(in: -38...38), -.random(in: 70...210) * (0.4 + 0.6 * landing))
+            let plunge = .random(in: 90...260) * (0.35 + 0.65 * landing)
+            bubble.velocity = SIMD2(plunge * .random(in: -0.24...0.24), -plunge)
             particles.append(bubble)
         }
     }
@@ -271,30 +283,47 @@ struct FluidSimulation {
         var bounds: [String: (bottom: Float, top: Float)] = [:]
         for layer in layers { bounds[layer.id] = (layer.bottom, layer.top) }
         let surface = level
-        var hits: [(Float, Float)] = []
+        var hits: [(Float, Float)] = [], jets: [Particle] = []
         for index in particles.indices {
             var p = particles[index]
             p.age += dt
             switch p.kind {
             case .bubble:
                 guard let layer = bounds[p.layer] else { p.age = 99; break }
-                // Gelembung besar naik lebih cepat dan berkelok lebih lebar.
-                let rise = 15 + 21 * p.radius.squareRoot()
+                // Gas terlarut terus masuk, jadi gelembung membesar sambil naik.
+                p.radius = min(p.radius + 0.32 * dt, max(p.radius, min(6.4, (layer.top - layer.bottom) * 0.3)))
+                let rise = Bubble.rise(p.radius) * Bubble.pace
                 p.velocity.y += (rise - p.velocity.y) * (1 - exp(-dt * 3.5))
-                let wobble = cos(p.age * (5.2 - p.radius * 0.35) + p.phase) * (3 + p.radius * 1.9)
+                // Yang kecil naik lurus, yang besar berkelok sampai sekitar 27 derajat.
+                p.weave = cos(p.age * (7.2 - p.radius * 0.45) + p.phase) * max(p.velocity.y, 0) * 0.5 * Bubble.unsteady(p.radius)
                 let suction = (width / 2 - p.x) * outflow * 0.5
                 p.velocity.x *= exp(-dt * 3)
-                p.x += (wobble + suction + p.velocity.x) * dt
+                p.x += (p.weave + suction + p.velocity.x) * dt
                 p.y += p.velocity.y * dt
                 if p.y < layer.bottom + p.radius + 1 { p.y = layer.bottom + p.radius + 1; p.velocity.y = max(p.velocity.y, 0) }
                 p.x = min(max(p.x, p.radius + 1), width - p.radius - 1)
                 if p.y + p.radius * 0.6 >= layer.top {
                     if layer.top >= surface - 0.5 {
-                        p.kind = .pop
+                        p.kind = .rest
                         p.age = 0
-                        p.y = surface
-                        hits.append((p.x, p.radius * 5))
-                    } else { p.age = 99 }
+                    } else if let above = layers.last(where: { $0.top > layer.top + 0.01 }) {
+                        // Menembus ke lapisan di atasnya; gelembung hanya habis di permukaan.
+                        p.layer = above.id
+                    }
+                }
+            case .rest:
+                // Mengapung sebentar sampai selaputnya menipis dan pecah.
+                p.y = surface - p.radius * 0.35
+                p.weave *= exp(-dt * 12)
+                guard p.age > 0.08 + 0.05 * p.phase else { break }
+                p.kind = .pop
+                p.age = 0
+                hits.append((p.x, p.radius * 5))
+                // Rongga bekasnya menutup dan melontarkan sebutir tetes kecil ke atas.
+                if p.radius > 1.3, p.phase < 3.6 {
+                    var drop = Particle(kind: .drop, layer: "", x: p.x, y: surface + 1, radius: 0.65 + p.radius * 0.1)
+                    drop.velocity = SIMD2(.random(in: -9...9), 175 - p.radius * 14)
+                    jets.append(drop)
                 }
             case .pop:
                 p.y = surface
@@ -310,7 +339,14 @@ struct FluidSimulation {
             particles[index] = p
         }
         particles.removeAll { $0.age >= 99 }
+        particles += jets
         for (x, amount) in hits { disturb(at: x, amount) }
+    }
+
+    /// Kemiringan (radian) dan lebar dibanding tinggi. Gelembung besar pipih, tegak lurus arah geraknya, dan sedikit berdenyut.
+    func shape(of p: Particle) -> SIMD2<Float> {
+        let pulse = 0.07 * sin(p.age * 12 + p.phase) * Bubble.unsteady(p.radius)
+        return SIMD2(atan2(p.weave, max(p.velocity.y, 20)), p.kind == .rest ? 1.1 : Bubble.aspect(p.radius) + pulse)
     }
 
     /// Transparansi dan radius untuk digambar: lahir kecil, memudar di batas lapisan.
@@ -318,9 +354,8 @@ struct FluidSimulation {
         switch p.kind {
         case .bubble:
             let birth = simd_smoothstep(0, 0.55, p.age)
-            let top = layers.first { $0.id == p.layer }?.top ?? 0
-            let atSurface = top >= level - 0.5
-            return (p.radius * (0.25 + 0.75 * birth), birth * (atSurface ? 1 : simd_smoothstep(0, p.radius * 2.2, top - p.y)))
+            return (p.radius * (0.25 + 0.75 * birth), birth)
+        case .rest: return (p.radius, 1)
         case .pop:
             let t = p.age / 0.22
             return (p.radius * (1 + 0.7 * t), (1 - t) * (1 - t))

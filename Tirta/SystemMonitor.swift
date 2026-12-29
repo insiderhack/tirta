@@ -10,7 +10,7 @@ private actor Sampler {
     private var disk = DiskSampler()
     private var processes = ProcessSampler()
     private let thermal = ThermalSampler()
-    private let power = PowerSampler()
+    private var power = PowerSampler()
     private var storage = StorageUsage()
     private var storageDate = Date.distantPast
 
@@ -80,6 +80,8 @@ final class SystemMonitor {
     private(set) var frame = Frame()
     /// Angka di menu bar; terpisah supaya menu bar tidak ikut render ulang tiap tick.
     private(set) var menuBarCPU = 0
+    /// Aplikasi yang disorot pengguna; dipilih di dashboard atau di panel menu bar.
+    var pinned: String?
 
     var interval: Double = UserDefaults.standard.object(forKey: "interval") as? Double ?? 2 {
         didSet {

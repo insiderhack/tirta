@@ -18,7 +18,7 @@ struct TirtaApp: App {
         MenuBarExtra {
             MenuBarView(monitor: monitor)
         } label: {
-            Image(systemName: "waveform.path.ecg")
+            Image(nsImage: MenuBarIcon.image(cpu: monitor.menuBarCPU))
             Text("\(monitor.menuBarCPU)%").monospacedDigit()
         }
         .menuBarExtraStyle(.window)

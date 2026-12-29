@@ -30,6 +30,7 @@ Kebanyakan monitor sistem memberi Anda angka, lalu Anda sendiri yang mencari pen
 - 🌡️ **Suhu dan kipas.** Tampil hanya kalau Mac Anda melaporkannya. Tirta hanya membaca, tidak mengatur kipas.
 - 🔋 **Baterai dan daya.** MacBook menampilkan isi baterai dan watt yang terpakai; Mac tanpa baterai langsung wattnya.
 - 👆 **Bisa diklik.** Klik lapisan untuk menyorot aplikasinya, atau **Aplikasi lain** untuk melihat semua isinya.
+- 🫧 **Fisika sungguhan.** Gelembung, riak, pancuran, dan arus pipa mengikuti rumus aliran air, hanya diperlambat.
 - 🔢 **Angka yang terisi air.** Tinggi air di dalam angka mengikuti nilainya.
 - 🎯 **Klik untuk menyorot.** Pilih satu aplikasi dan lihat jejaknya di CPU dan memori sekaligus.
 - 🌗 **Terang dan gelap.** Mengikuti tampilan macOS, dengan warna utama yang diuji untuk buta warna.
@@ -102,9 +103,9 @@ Diukur di iMac Intel Core i5-10500T (12 thread), diperbarui tiap 2 detik:
 
 | Kondisi | Pemakaian |
 | --- | --- |
-| Dashboard terbuka | sekitar 15% dari **satu** thread, atau 1,3% dari seluruh CPU |
+| Dashboard terbuka | sekitar 13% dari **satu** thread, atau 1,1% dari seluruh CPU |
 | Dashboard ditutup | sekitar 0,5% dari satu thread |
-| Memori | 50-65 MB |
+| Memori | 50-70 MB |
 
 ## Di balik layar
 
@@ -132,6 +133,8 @@ flowchart LR
 | `Flow/Plumbing.swift` | Jalur pipa dari tangki sampai pusaran |
 | `Views/Liquid.swift` | Kaca dan air yang dipakai semua gambar Metal |
 | `Views/Lettering.swift` | Gaya huruf |
+| `Tanks/Physics.swift` | Rumus gelembung dan aliran pipa |
+| `Views/MiniTank.swift` | Tangki kecil dan ikon di menu bar |
 | `Views/Plate.swift` | Papan angka di atas tangki |
 | `Views/OthersList.swift` | Daftar isi "Aplikasi lain" |
 | `Views/Credits.swift` | Versi, pembuat, dan tautan GitHub |
