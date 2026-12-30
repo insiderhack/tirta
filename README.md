@@ -34,7 +34,7 @@ Kebanyakan monitor sistem memberi Anda angka, lalu Anda sendiri yang mencari pen
 - 📅 **Minggu ini.** Tujuh tangki untuk tujuh hari, setinggi lamanya Mac sibuk. Ringkasannya juga ada di panel menu bar.
 - 💡 **Saran seperlunya.** Tirta menyebut aplikasi yang sibuk tanpa henti, yang memorinya tidak seperti biasa, atau yang lama tidak dibuka tetapi masih memegang banyak memori.
 - ⏺️ **Rekam sesi.** Rekam satu pekerjaan, misalnya ekspor video, lalu bandingkan CPU, suhu, dan dayanya dengan rekaman lain.
-- 🪟 **Jendela mini.** Satu tangki kecil yang selalu di atas jendela lain, berisi CPU, memori, atau GPU.
+- 🪟 **Jendela mini.** Mesin air kecil yang selalu di atas jendela lain. Pilih sendiri isinya: CPU, GPU, memori, jaringan, suhu, dan daya, dalam bentuk kotak atau baris.
 - 🔎 **Riwayat satu aplikasi.** Lihat CPU, memori, dan disk satu aplikasi selama 24 jam. Klik kanan namanya, lalu pilih **Riwayat 24 jam**.
 - 🛑 **Tutup dari sini.** Klik aplikasi yang berat, lalu tutup dari Tirta. Selalu bertanya dulu.
 - 🌐 **Jaringan dan disk yang hidup.** Air di pipanya bergerak sesuai arah dan derasnya data, dan panel Disk menyebut aplikasi yang paling banyak memakainya.
@@ -200,6 +200,7 @@ flowchart LR
 | `AppCloser.swift` | Menutup aplikasi, dengan bertanya dulu |
 | `Views/Header.swift` | Judul, saran, dan pilihan halaman |
 | `Views/MorphLine.swift` | Kalimat yang berganti kata demi kata |
+| `Mini/` | Mesin air jendela mini: susunan pipa, aliran air, dan gambarnya |
 | `Views/MiniPanel.swift` | Jendela mini dan pintasan keyboard |
 | `Views/Splash.swift` | Animasi pembuka |
 | `Views/Lettering.swift` | Gaya huruf |

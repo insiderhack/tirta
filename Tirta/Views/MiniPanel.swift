@@ -1,11 +1,12 @@
 import Carbon.HIToolbox
 import SwiftUI
 
-/// Jendela kecil yang selalu di atas: satu tangki dan angkanya. Isinya memakai pembacaan yang sudah ada,
+/// Jendela kecil yang selalu di atas. Isinya memakai pembacaan yang sudah ada,
 /// jadi daftar aplikasi tidak ikut dibaca terus seperti saat dashboard terbuka.
 @MainActor
 final class MiniPanel: NSObject, NSWindowDelegate {
     static let shared = MiniPanel()
+    private static let place = "mini"
     private var panel: NSPanel?
 
     func toggle(_ monitor: SystemMonitor) { if Preferences.shared.showsMini { close() } else { show(monitor) } }
@@ -13,8 +14,10 @@ final class MiniPanel: NSObject, NSWindowDelegate {
     func show(_ monitor: SystemMonitor) {
         Preferences.shared.showsMini = true
         if let panel { panel.orderFrontRegardless(); return }
+        monitor.updateMini()
+        let size = MiniPlan(monitor.mini.items, Preferences.shared.miniShape).size
         // Tidak merebut keyboard dari aplikasi yang sedang dipakai.
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: MiniView.width, height: MiniView.height), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let panel = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.isMovableByWindowBackground = true
@@ -22,42 +25,66 @@ final class MiniPanel: NSObject, NSWindowDelegate {
         panel.backgroundColor = .clear
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
-        panel.contentView = NSHostingView(rootView: MiniView(monitor: monitor) { [weak self] in self?.close() })
-        if let screen = NSScreen.main?.visibleFrame { panel.setFrameOrigin(NSPoint(x: screen.maxX - MiniView.width - 20, y: screen.minY + 20)) }
-        // Letaknya diingat. Kalau layarnya sudah tidak ada, macOS memindahkannya ke layar yang tampak.
-        panel.setFrameAutosaveName("mini")
-        if !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(panel.frame) }), let screen = NSScreen.main?.visibleFrame {
-            panel.setFrameOrigin(NSPoint(x: screen.maxX - MiniView.width - 20, y: screen.minY + 20))
-        }
-        panel.orderFrontRegardless()
+        let host = NSHostingView(rootView: MiniView(monitor: monitor, onResize: { [weak self] in self?.resize(to: $0) }, onClose: { [weak self] in self?.close() }))
+        // Ukurannya diatur `resize`, supaya jendelanya tidak menjauh dari tepi layar.
+        host.sizingOptions = []
+        panel.contentView = host
+        if let screen = NSScreen.main?.visibleFrame { panel.setFrameOrigin(NSPoint(x: screen.maxX - size.width - 20, y: screen.minY + 20)) }
         self.panel = panel
+        // Letaknya diingat. Kalau layarnya sudah tidak ada, kembali ke layar utama.
+        panel.setFrameUsingName(Self.place)
+        panel.setFrameAutosaveName(Self.place)
+        if !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(panel.frame) }), let screen = NSScreen.main?.visibleFrame {
+            panel.setFrameOrigin(NSPoint(x: screen.maxX - size.width - 20, y: screen.minY + 20))
+        }
+        resize(to: size)
+        panel.orderFrontRegardless()
     }
 
     func close() {
         Preferences.shared.showsMini = false
+        // Namanya dilepas, karena macOS menolak nama yang masih dipegang jendela lama.
+        panel?.saveFrame(usingName: Self.place)
+        panel?.setFrameAutosaveName("")
         panel?.close()
         panel = nil
+    }
+
+    /// Sisi yang paling dekat dengan tepi layar tetap di tempatnya, dan jendelanya tidak pernah keluar layar.
+    private func resize(to size: CGSize) {
+        guard let panel else { return }
+        let old = panel.frame
+        guard old.size != size else { return }
+        var next = NSRect(origin: old.origin, size: size)
+        if let screen = (panel.screen ?? NSScreen.main)?.visibleFrame {
+            if old.midX > screen.midX { next.origin.x = old.maxX - size.width }
+            if old.midY > screen.midY { next.origin.y = old.maxY - size.height }
+            next.origin.x = max(min(next.minX, screen.maxX - size.width), screen.minX)
+            next.origin.y = max(min(next.minY, screen.maxY - size.height), screen.minY)
+        }
+        panel.setFrame(next, display: true)
     }
 }
 
 struct MiniView: View {
-    static let width: CGFloat = 104, height: CGFloat = 142
     var monitor: SystemMonitor
+    /// Bentuk tetap, atau nil untuk mengikuti pilihan pengguna.
+    var shape: Preferences.MiniShape?
+    var onResize: (CGSize) -> Void
     var onClose: () -> Void
+    private let preferences = Preferences.shared
 
     var body: some View {
-        let reading = monitor.mini, (value, unit) = Lettering.split(reading.text)
-        VStack(spacing: 6) {
-            MiniTank(level: reading.level, hot: reading.hot).frame(height: 82)
-            HStack(alignment: .top, spacing: 2) {
-                FadingText(text: value, font: Lettering.numeral(27, .heavy), color: Theme.ink, level: reading.level)
-                FadingText(text: unit, font: Lettering.numeral(13, .bold), color: Theme.quietOnFrost)
+        let reading = monitor.mini, plan = MiniPlan(reading.items, shape ?? preferences.miniShape)
+        ZStack(alignment: .topLeading) {
+            MiniCanvas(plan: plan, reading: reading).allowsHitTesting(false)
+            ForEach(plan.slots) { slot in
+                text(slot.kind, reading, isRow: plan.shape == .row).fixedSize().frostHalo()
+                    .frame(width: plan.size.width - 2 * slot.x, alignment: slot.trailing ? .trailing : .leading)
+                    .offset(x: slot.x, y: slot.y)
             }
-            .fixedSize().frame(height: 21).frostHalo()
-            Text(reading.name).font(.system(size: 11.5, weight: .semibold)).lineLimit(1).frame(height: 14).frostHalo()
         }
-        .padding(10)
-        .frame(width: Self.width, height: Self.height)
+        .frame(width: plan.size.width, height: plan.size.height, alignment: .topLeading)
         .foregroundStyle(Theme.ink.color)
         .background(FrostedGlass())
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -65,18 +92,71 @@ struct MiniView: View {
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { Opener.shared.dashboard() }
         .contextMenu {
-            Picker(say("Isi tangki", "Tank shows"), selection: Bindable(Preferences.shared).miniItem) {
-                Text("CPU").tag(Preferences.MiniItem.cpu)
-                Text(say("Memori", "Memory")).tag(Preferences.MiniItem.memory)
-                if monitor.reportsGPU { Text("GPU").tag(Preferences.MiniItem.gpu) }
-            }
-            .pickerStyle(.inline)
+            Section(say("Yang ditampilkan", "Show")) { MiniChoices(monitor: monitor) }
+            Picker(say("Bentuk", "Shape"), selection: Bindable(preferences).miniShape) { MiniShapeNames() }.pickerStyle(.inline)
             Button(say("Buka dashboard", "Open dashboard")) { Opener.shared.dashboard() }
             Button(say("Tutup jendela mini", "Close mini window"), action: onClose)
         }
+        .onChange(of: plan.size) { onResize(plan.size) }
         .help(say("Klik dua kali untuk membuka dashboard. Klik kanan untuk mengganti isinya.", "Double-click to open the dashboard. Right-click to change what it shows."))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(reading.name) \(reading.text)")
+        .accessibilityLabel(reading.summary)
+    }
+
+    @ViewBuilder private func text(_ kind: MiniPlan.Slot.Kind, _ reading: MiniReading, isRow: Bool) -> some View {
+        switch kind {
+        case .number(let item):
+            let (value, unit) = Lettering.split(reading.gauges[item]?.text ?? "0%")
+            HStack(alignment: .top, spacing: 3.5) {
+                FadingText(text: value, font: Lettering.numeral(isRow ? 18 : 23, .heavy), color: Theme.ink)
+                FadingText(text: unit, font: Lettering.numeral(isRow ? 10 : 11, .bold), color: Theme.quietOnFrost)
+            }
+            .fixedSize().padding(.top, isRow ? 2.5 : 3.5)
+        case .name(let item):
+            Text(item.name).font(.system(size: isRow ? 10 : 10.5, weight: .semibold)).foregroundStyle(Theme.quietOnFrost.color).frame(height: 13)
+        case .heat:
+            amount(reading.heat).foregroundStyle(reading.isHot ? Theme.inkHeat.color : Theme.ink.color)
+        case .power: amount(reading.power)
+        case .download: rate("arrow.down", Theme.liquid, reading.network.incoming)
+        case .upload: rate("arrow.up", Theme.second, reading.network.outgoing)
+        }
+    }
+
+    private func amount(_ text: String) -> some View {
+        let (value, unit) = Lettering.split(text)
+        return (Text(value).font(.system(size: 11.5, weight: .bold)).monospacedDigit()
+            + Text(unit.isEmpty ? "" : "\u{2009}" + unit).font(.system(size: 9.5, weight: .semibold)).foregroundStyle(Theme.quietOnFrost.color)).frame(height: 15)
+    }
+
+    private func rate(_ symbol: String, _ color: Theme.Pair, _ bytes: Double) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbol).font(.system(size: 9, weight: .heavy)).foregroundStyle(color.color)
+            amount(Format.shortRate(bytes))
+        }
+    }
+}
+
+/// Sakelar isi jendela mini, dipakai di klik kanan dan di Pengaturan. Yang terakhir menyala tidak bisa dimatikan.
+struct MiniChoices: View {
+    var monitor: SystemMonitor
+    private let preferences = Preferences.shared
+
+    var body: some View {
+        let choices = monitor.miniChoices, chosen = choices.filter(preferences.miniItems.contains)
+        ForEach(choices, id: \.self) { item in
+            Toggle(item.name, isOn: Binding { preferences.miniItems.contains(item) } set: {
+                preferences.setMini(item, $0)
+                monitor.updateMini()
+            })
+            .disabled(chosen == [item])
+        }
+    }
+}
+
+struct MiniShapeNames: View {
+    var body: some View {
+        Text(say("Kotak", "Box")).tag(Preferences.MiniShape.box)
+        Text(say("Baris", "Row")).tag(Preferences.MiniShape.row)
     }
 }
 

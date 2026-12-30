@@ -15,6 +15,7 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             general.tabItem { Label(say("Umum", "General"), systemImage: "gearshape") }
+            mini.tabItem { Label(say("Jendela mini", "Mini window"), systemImage: "macwindow.on.rectangle") }
             records.tabItem { Label(say("Catatan", "Records"), systemImage: "calendar") }
             warnings.tabItem { Label(say("Peringatan", "Alerts"), systemImage: "bell") }
         }
@@ -34,6 +35,14 @@ struct SettingsView: View {
                         Wordmark(height: 20)
                         Text(AppInfo.version).font(.system(size: 11)).foregroundStyle(Theme.quiet.color)
                     }
+                    Spacer(minLength: 0)
+                    VStack(alignment: .trailing, spacing: 4) {
+                        Text(say("Dibuat oleh", "Made by")).font(.system(size: 11)).foregroundStyle(Theme.quiet.color)
+                        Text(AppInfo.author).font(.system(size: 12.5, weight: .semibold))
+                        Text("🇮🇩 Indonesia").font(.system(size: 11.5)).foregroundStyle(Theme.quiet.color)
+                    }
+                    .lineLimit(1)
+                    .accessibilityElement(children: .combine)
                 }
             }
             Section {
@@ -86,8 +95,14 @@ struct SettingsView: View {
             Section {
                 Toggle(isOn: $preferences.checksUpdates) {
                     Text(say("Cek versi baru", "Check for new versions"))
-                    Text(say("Sekali sehari Tirta menanyakan versi terbaru ke GitHub. Data Mac Anda tidak ikut dikirim.",
-                             "Once a day Tirta asks GitHub for the latest version. Nothing about your Mac is sent."))
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 4) {
+                            Text(say("Sekali sehari Tirta menanyakan versi terbaru ke", "Once a day Tirta checks for the latest version on"))
+                            GitHubLink()
+                        }
+                        Text(say("Data Mac Anda tidak ikut dikirim.", "Nothing about your Mac is sent."))
+                    }
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
                 }
                 if preferences.checksUpdates {
                     LabeledContent {
@@ -98,6 +113,31 @@ struct SettingsView: View {
                         }
                     } label: { Text(updateStatus) }
                 }
+            }
+        }
+    }
+
+    private var mini: some View {
+        page {
+            Section {
+                Toggle(isOn: Binding { preferences.showsMini } set: { if $0 != preferences.showsMini { MiniPanel.shared.toggle(monitor) } }) {
+                    Text(say("Tampilkan jendela mini", "Show mini window"))
+                    Text(say("Selalu di atas jendela lain. Geser ke mana saja; letaknya diingat.", "Stays above other windows. Drag it anywhere; its place is remembered."))
+                }
+                Picker(selection: $preferences.miniShape) { MiniShapeNames() } label: {
+                    Text(say("Bentuk", "Shape"))
+                    Text(say("Baris cocok untuk tepi atas atau bawah layar.", "Row fits along the top or bottom of the screen."))
+                }
+                .pickerStyle(.segmented)
+            }
+            Section {
+                MiniChoices(monitor: monitor)
+            } header: {
+                Text(say("Yang ditampilkan", "What it shows"))
+            } footer: {
+                Text(say("Isi yang sama bisa diganti dengan klik kanan pada jendela mini. Klik dua kali untuk membuka dashboard.",
+                         "You can also right-click the mini window to change this. Double-click it to open the dashboard."))
+                    .font(.system(size: 11)).foregroundStyle(Theme.quiet.color).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }

@@ -8,8 +8,23 @@ final class Preferences {
     enum Language: String, CaseIterable { case system, indonesian, english }
     enum Look: String, CaseIterable { case system, light, dark }
 
-    /// Isi jendela mini.
-    enum MiniItem: String, CaseIterable { case cpu, memory, gpu }
+    /// Isi jendela mini, dalam urutan tampilnya.
+    enum MiniItem: String, CaseIterable {
+        case cpu, gpu, memory, network, heat, power
+
+        static let tanks: [MiniItem] = [.cpu, .gpu, .memory]
+        var name: String {
+            switch self {
+            case .cpu: "CPU"
+            case .gpu: "GPU"
+            case .memory: say("Memori", "Memory")
+            case .network: say("Jaringan", "Network")
+            case .heat: say("Suhu", "Temperature")
+            case .power: say("Daya", "Power")
+            }
+        }
+    }
+    enum MiniShape: String, CaseIterable { case box, row }
 
     /// Angka yang tampil di menu bar.
     enum MenuBarItem: String, CaseIterable { case cpu, memory, heat, power, icon }
@@ -49,7 +64,14 @@ final class Preferences {
     /// Saran yang tidak ingin dilihat lagi, dari `Advice.id`.
     var mutedAdvice: [String] { didSet { UserDefaults.standard.set(mutedAdvice, forKey: "mutedAdvice") } }
 
-    var miniItem: MiniItem { didSet { UserDefaults.standard.set(miniItem.rawValue, forKey: "miniItem") } }
+    /// Selalu berisi paling sedikit satu.
+    private(set) var miniItems: Set<MiniItem> { didSet { UserDefaults.standard.set(miniItems.map(\.rawValue).sorted(), forKey: "miniItems") } }
+    var miniShape: MiniShape { didSet { UserDefaults.standard.set(miniShape.rawValue, forKey: "miniShape") } }
+    func setMini(_ item: MiniItem, _ isOn: Bool) {
+        var next = miniItems
+        if isOn { next.insert(item) } else { next.remove(item) }
+        if !next.isEmpty { miniItems = next }
+    }
     /// Jendela mini muncul lagi saat Tirta dibuka, kalau terakhir memang sedang tampil.
     var showsMini: Bool { didSet { UserDefaults.standard.set(showsMini, forKey: "showsMini") } }
     /// Mati sampai dipilih, supaya tidak merebut pintasan aplikasi lain.
@@ -75,7 +97,10 @@ final class Preferences {
         language = saved("language") ?? .system
         look = saved("look") ?? .system
         menuBar = saved("menuBar") ?? .cpu
-        miniItem = saved("miniItem") ?? .cpu
+        // Sampai 0.3.0 isinya hanya satu, disimpan di "miniItem".
+        let items = UserDefaults.standard.stringArray(forKey: "miniItems")?.compactMap(MiniItem.init) ?? []
+        miniItems = items.isEmpty ? saved("miniItem").map { [$0] } ?? [.cpu, .memory] : Set(items)
+        miniShape = saved("miniShape") ?? .box
         shortcut = saved("shortcut") ?? .off
         showsMini = UserDefaults.standard.bool(forKey: "showsMini")
         notifiesBusy = UserDefaults.standard.bool(forKey: "notifiesBusy")

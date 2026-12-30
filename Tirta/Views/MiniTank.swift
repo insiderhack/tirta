@@ -50,7 +50,7 @@ final class MiniTankView: NSView {
         super.layout()
         guard bounds.size != drawn, bounds.width > 0 else { return }
         drawn = bounds.size
-        CATransaction.begin()
+        CATransaction.nest()
         CATransaction.setDisableActions(true)
         [glass, rim, shine].forEach { $0.frame = bounds }
         hotWater.path = wave(height: 1.6, phase: 0)
@@ -87,7 +87,7 @@ final class MiniTankView: NSView {
     private func place(animated: Bool) {
         // Di bawah satu titik airnya tidak terlihat, jadi disembunyikan sekalian ombaknya.
         func height(_ value: CGFloat) -> CGFloat { value < 0.005 ? -4 : value * bounds.height }
-        CATransaction.begin()
+        CATransaction.nest()
         CATransaction.setDisableActions(!animated)
         CATransaction.setAnimationDuration(0.8)
         CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(controlPoints: 0.3, 0, 0.15, 1))
@@ -112,7 +112,7 @@ final class MiniTankView: NSView {
 
     private func paint() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            CATransaction.begin()
+            CATransaction.nest()
             CATransaction.setDisableActions(true)
             glass.backgroundColor = Theme.glass.nsColor.withAlphaComponent(0.45).cgColor
             rim.borderColor = Theme.grid.nsColor.cgColor

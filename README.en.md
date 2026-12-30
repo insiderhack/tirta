@@ -34,7 +34,7 @@ Most system monitors give you numbers and leave you to find the cause. Tirta giv
 - 📅 **This week.** Seven tanks for seven days, as tall as your Mac was busy. The menu bar panel shows a small version.
 - 💡 **Suggestions when they matter.** Tirta names an app that never stops working, one that uses far more memory than usual, or one you have not opened for hours that still holds a lot of memory.
 - ⏺️ **Record a session.** Record a task, such as a video export, and compare its CPU, temperature and power with other recordings.
-- 🪟 **Mini window.** One small tank that stays above other windows, showing CPU, memory or GPU.
+- 🪟 **Mini window.** A small water machine that stays above other windows. Choose what it shows: CPU, GPU, memory, network, temperature and power, as a box or a row.
 - 🔎 **One app's history.** See the CPU, memory and disk use of one app over 24 hours. Right-click its name and choose **24-hour history**.
 - 🛑 **Quit from here.** Click a heavy app and quit it from Tirta. It always asks first.
 - 🌐 **Living network and disk.** Water moves with the direction and speed of your data, and the Disk panel names the app using it most.

@@ -86,7 +86,7 @@ final class LabelColumn: NSView {
                 onDetail: @escaping (AppUsage) -> Void) {
         self.focus = focus
         (self.onSelect, self.onDetail) = (onSelect, onDetail)
-        CATransaction.begin()
+        CATransaction.nest()
         CATransaction.setDisableActions(true)
         let current = Set(places.map(\.layer.id))
         for (id, row) in rows where !current.contains(id) {

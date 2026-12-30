@@ -25,12 +25,13 @@ enum AppInfo {
         link("GitHub @\(account)", profile)
         text.append(NSAttributedString(string: "\n", attributes: base))
         link(say("Kode sumber", "Source code"), repository)
+        text.append(NSAttributedString(string: "\n" + say("Lisensi MIT", "MIT License"), attributes: base))
         NSApp.activate(ignoringOtherApps: true)
         NSApp.orderFrontStandardAboutPanel(options: [.credits: text, .applicationVersion: version])
     }
 }
 
-/// Baris kredit di dasar dashboard: versi, beban Tirta sendiri, pembuat, akun GitHub, dan lisensi.
+/// Baris kredit di dasar dashboard: versi, beban Tirta sendiri, dan pembuatnya. Lisensinya ada di "Tentang Tirta".
 struct CreditsLine: View {
     var awake: [AwakeKeeper]
     var own: (cpu: Double, memory: UInt64)
@@ -44,9 +45,7 @@ struct CreditsLine: View {
                 .help(say("Beban Tirta sendiri selama jendela ini terbuka.", "Tirta's own load while this window is open."))
             keepers.padding(.leading, 18)
             Spacer(minLength: 12)
-            Text(say("Dibuat oleh ", "Made by ")) + Text(AppInfo.author).fontWeight(.semibold).foregroundStyle(Theme.ink.color)
-            CreditLink("GitHub @" + AppInfo.account, AppInfo.profile, help: say("Buka profil GitHub", "Open GitHub profile")).padding(.leading, 18)
-            CreditLink(say("Lisensi MIT", "MIT License"), AppInfo.repository, help: say("Buka kode sumber Tirta", "Open Tirta's source code")).padding(.leading, 18)
+            CreatorLink()
         }
         .font(.system(size: 11)).foregroundStyle(Theme.quiet.color)
         .lineLimit(1)
@@ -97,5 +96,45 @@ struct CreditLink: View {
             .foregroundStyle(hovered ? Theme.ink.color : tone)
             .onHover { hovered = $0 }
             .help(help)
+    }
+}
+
+/// Logo dan nama GitHub; membuka halaman Tirta di sana.
+struct GitHubLink: View {
+    @State private var hovered = false
+
+    var body: some View {
+        Link(destination: AppInfo.repository) {
+            HStack(spacing: 3) {
+                Image("GitHubMark").resizable().frame(width: 11, height: 11)
+                Text("GitHub").fontWeight(.semibold).underline(hovered)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Theme.ink.color)
+        .onHover { hovered = $0 }
+        .help(say("Buka Tirta di GitHub", "Open Tirta on GitHub"))
+        .accessibilityLabel(say("Buka Tirta di GitHub", "Open Tirta on GitHub"))
+    }
+}
+
+/// Tanda tangan pembuat: satu tautan ke profil GitHub-nya.
+struct CreatorLink: View {
+    @State private var hovered = false
+
+    var body: some View {
+        Link(destination: AppInfo.profile) {
+            HStack(spacing: 6) {
+                Image("GitHubMark").resizable().frame(width: 12, height: 12).foregroundStyle(hovered ? Theme.ink.color : Theme.quiet.color)
+                Text(AppInfo.author).fontWeight(.semibold).foregroundStyle(Theme.ink.color).underline(hovered)
+                Text("🇮🇩")
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
+        .help(say("Buka @\(AppInfo.account) di GitHub", "Open @\(AppInfo.account) on GitHub"))
+        .accessibilityLabel(say("Dibuat oleh \(AppInfo.author), Indonesia. Buka profil GitHub", "Made by \(AppInfo.author), Indonesia. Open GitHub profile"))
     }
 }

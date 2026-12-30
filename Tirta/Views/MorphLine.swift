@@ -108,7 +108,7 @@ struct MorphLine: NSViewRepresentable {
             let room = bounds.width
             let scale = room > 0 && idealWidth > room ? max(room / idealWidth, Self.smallest) : 1
             var x: CGFloat = 0
-            CATransaction.begin()
+            CATransaction.nest()
             CATransaction.setDisableActions(true)
             for piece in pieces {
                 x += piece.word.gap * scale

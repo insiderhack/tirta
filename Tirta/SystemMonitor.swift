@@ -140,29 +140,6 @@ struct MenuBarReading: Equatable {
     }
 }
 
-/// Isi tangki di jendela mini.
-struct MiniReading: Equatable {
-    var level = 0.0, hot = 0.0
-    var text = "0%", name = "CPU"
-
-    init() {}
-    init(_ frame: Frame, _ item: Preferences.MiniItem) {
-        // Dibulatkan ke persen, jadi jendelanya tidak digambar ulang untuk perubahan yang tidak terlihat.
-        func short(_ value: Double) -> Double { (min(max(value, 0), 1) * 100).rounded() / 100 }
-        let now = frame.now, apps = frame.list.apps
-        switch item {
-        case .memory:
-            level = short(now.memory.fraction)
-            hot = short(Double(apps.map(\.memory).max() ?? 0) / Double(max(now.memory.total, 1)))
-            name = say("Memori", "Memory")
-        case .gpu where now.gpu != nil: (level, name) = (short(now.gpu ?? 0), "GPU")
-        default: (level, hot) = (short(now.cpu.total), short(apps.map(\.cpu).max() ?? 0))
-        }
-        hot = min(hot, level)
-        text = Format.percent(level)
-    }
-}
-
 @MainActor @Observable
 final class SystemMonitor {
     enum Surface { case dashboard, menu }
@@ -183,6 +160,7 @@ final class SystemMonitor {
     private(set) var reportsHeat = false
     private(set) var reportsPower = false
     private(set) var reportsGPU = false
+    private var hasRead = false
     /// Aplikasi yang disorot pengguna; dipilih di dashboard atau di panel menu bar.
     var pinned: String?
     /// Terisi selama dashboard menampilkan masa lalu.
@@ -247,6 +225,7 @@ final class SystemMonitor {
     }
 
     init() {
+        updateMini()
         restart()
         _ = AppActivity.shared
         WeekLog.shared.start()
@@ -282,6 +261,25 @@ final class SystemMonitor {
     func updateMenuBar() {
         let reading = MenuBarReading(buffer.now, Preferences.shared.menuBar)
         if reading != menuBar { menuBar = reading }
+    }
+
+    /// Dipanggil tiap pembacaan, dan segera setelah isinya diganti.
+    func updateMini() {
+        let chosen = miniChoices.filter(Preferences.shared.miniItems.contains)
+        let reading = MiniReading(buffer, items: chosen.isEmpty ? [.cpu] : chosen)
+        if reading != mini { mini = reading }
+    }
+
+    /// Isi jendela mini yang dilaporkan Mac ini. Sebelum pembacaan pertama semuanya dianggap ada, supaya ukurannya tidak berubah-ubah.
+    var miniChoices: [Preferences.MiniItem] {
+        Preferences.MiniItem.allCases.filter {
+            switch $0 {
+            case .cpu, .memory, .network: true
+            case .gpu: reportsGPU || !hasRead
+            case .heat: reportsHeat || !hasRead
+            case .power: reportsPower || !hasRead
+            }
+        }
     }
 
     /// Selama jendela tertutup daftar aplikasi tidak dibaca. Tanpa ini, isinya sempat menunjuk aplikasi yang tadi sibuk.
@@ -330,8 +328,8 @@ final class SystemMonitor {
         if reportsHeat != (snapshot.thermal.celsius != nil) { reportsHeat.toggle() }
         if reportsGPU != (snapshot.gpu != nil) { reportsGPU.toggle() }
         if reportsPower != (snapshot.power.watts != nil) { reportsPower.toggle() }
-        let small = MiniReading(buffer, Preferences.shared.miniItem)
-        if small != mini { mini = small }
+        if !hasRead { hasRead = true }
+        updateMini()
         if !visible.isEmpty { publish() }
     }
 

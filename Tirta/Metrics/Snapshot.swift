@@ -49,7 +49,7 @@ struct MemoryUsage: Sendable {
 }
 
 /// Laju dua arah dalam byte per detik (unduh/unggah atau baca/tulis).
-struct Throughput: Sendable {
+struct Throughput: Equatable, Sendable {
     var incoming: Double = 0
     var outgoing: Double = 0
 }

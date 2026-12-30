@@ -23,14 +23,14 @@ final class MetalAnimationView<Renderer: SceneRenderer>: NSView {
     private let rate: Float
     var still = false { didSet { if still != oldValue { updatePace() } } }
 
-    init(rate: Float = 60) {
+    init(rate: Float = 60, isOpaque: Bool = true) {
         self.rate = rate
         let device = MTLCreateSystemDefaultDevice()
         renderer = device.flatMap { Renderer(device: $0) }
         super.init(frame: .zero)
         metalLayer.device = device
         metalLayer.pixelFormat = .bgra8Unorm
-        metalLayer.isOpaque = true
+        metalLayer.isOpaque = isOpaque
         wantsLayer = true
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -113,8 +113,18 @@ final class MetalAnimationView<Renderer: SceneRenderer>: NSView {
         guard let window, let link else { return }
         let power = ProcessInfo.processInfo
         let saving = power.isLowPowerModeEnabled || power.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
-        let rate = still ? 5 : min(rate, window.isKeyWindow && !saving ? 60 : 30)
+        // Kanvas yang memang berjalan 30 fps, yaitu jendela mini, turun lagi ke 20 saat perlu berhemat.
+        let rate = still ? 5 : min(rate, saving ? (rate <= 30 ? 20 : 30) : window.isKeyWindow ? 60 : 30)
         link.preferredFrameRateRange = CAFrameRateRange(minimum: min(rate, 24), maximum: rate, preferred: rate)
         link.isPaused = !window.occlusionState.contains(.visible)
+    }
+}
+
+extension CATransaction {
+    /// Seperti `begin()`, tetapi selalu di dalam transaksi milik run loop. Tanpa itu, `commit()` langsung menggambar ulang
+    /// jendela, dan SwiftUI yang sedang memperbarui tampilan dipanggil lagi di tengah jalan.
+    static func nest() {
+        setDisableActions(disableActions())
+        begin()
     }
 }

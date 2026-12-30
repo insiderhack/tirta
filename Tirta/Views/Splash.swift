@@ -64,7 +64,7 @@ struct SplashView: NSViewRepresentable {
 
         override func layout() {
             super.layout()
-            CATransaction.begin()
+            CATransaction.nest()
             CATransaction.setDisableActions(true)
             paper.frame = bounds
             glow.frame = bounds.insetBy(dx: bounds.width * 0.1, dy: bounds.height * 0.1)

@@ -84,4 +84,9 @@ enum Format {
         default: number(bytes / 1e3, 0) + " KB" + perSecond
         }
     }
+    /// Paling banyak tiga angka dan satu koma, untuk tempat yang sempit.
+    static func shortRate(_ bytes: Double) -> String {
+        let (value, unit) = bytes >= 999.5e6 ? (bytes / 1e9, " GB") : bytes >= 999.5e3 ? (bytes / 1e6, " MB") : (bytes / 1e3, " KB")
+        return number(value, unit == " KB" || value >= 99.95 ? 0 : 1) + unit + perSecond
+    }
 }
