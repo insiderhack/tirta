@@ -140,23 +140,55 @@ struct MenuBarReading: Equatable {
     }
 }
 
+/// Isi tangki di jendela mini.
+struct MiniReading: Equatable {
+    var level = 0.0, hot = 0.0
+    var text = "0%", name = "CPU"
+
+    init() {}
+    init(_ frame: Frame, _ item: Preferences.MiniItem) {
+        // Dibulatkan ke persen, jadi jendelanya tidak digambar ulang untuk perubahan yang tidak terlihat.
+        func short(_ value: Double) -> Double { (min(max(value, 0), 1) * 100).rounded() / 100 }
+        let now = frame.now, apps = frame.list.apps
+        switch item {
+        case .memory:
+            level = short(now.memory.fraction)
+            hot = short(Double(apps.map(\.memory).max() ?? 0) / Double(max(now.memory.total, 1)))
+            name = say("Memori", "Memory")
+        case .gpu where now.gpu != nil: (level, name) = (short(now.gpu ?? 0), "GPU")
+        default: (level, hot) = (short(now.cpu.total), short(apps.map(\.cpu).max() ?? 0))
+        }
+        hot = min(hot, level)
+        text = Format.percent(level)
+    }
+}
+
 @MainActor @Observable
 final class SystemMonitor {
     enum Surface { case dashboard, menu }
+    /// Halaman yang sedang tampil di dashboard.
+    enum Page: Hashable { case now, day, week }
 
     /// Hanya diperbarui saat ada jendela yang terlihat, jadi tidak ada render sia-sia.
     private(set) var frame = Frame()
+    /// Kesimpulan tentang `frame`, ditahan sesaat supaya judulnya tidak bolak-balik.
+    private(set) var verdict = Verdict(Frame())
+    /// Saran yang sedang berlaku; yang terpenting di depan.
+    private(set) var advice: [Advice] = []
+    /// Isi jendela mini; terpisah karena alasan yang sama dengan menu bar.
+    private(set) var mini = MiniReading()
     /// Isi menu bar; terpisah supaya menu bar tidak ikut render ulang tiap tick.
     private(set) var menuBar = MenuBarReading()
     /// Sensor yang dilaporkan Mac ini, supaya Pengaturan hanya menawarkan yang ada.
     private(set) var reportsHeat = false
     private(set) var reportsPower = false
-    /// Ringkasan untuk panel menu bar; dibaca dari riwayat saat panelnya dibuka.
-    private(set) var today: DaySummary?
+    private(set) var reportsGPU = false
     /// Aplikasi yang disorot pengguna; dipilih di dashboard atau di panel menu bar.
     var pinned: String?
     /// Terisi selama dashboard menampilkan masa lalu.
-    var replay: Replay?
+    private(set) var replay: Replay?
+    private(set) var showsWeek = false
+    var page: Page { showsWeek ? .week : replay != nil ? .day : .now }
     /// Aplikasi yang riwayat 24 jamnya sedang dibuka.
     var detail: AppUsage?
 
@@ -173,16 +205,51 @@ final class SystemMonitor {
     @ObservationIgnored private let sampler = Sampler()
     @ObservationIgnored private var recorder = HistoryRecorder()
     @ObservationIgnored private var watch = MemoryWatch()
-    @ObservationIgnored private var todayDate = Date.distantPast
+    @ObservationIgnored private var hold = VerdictHold()
+    @ObservationIgnored private var advisor = Advisor()
     @ObservationIgnored private var loop: Task<Void, Never>?
 
     func showDetail(_ app: AppUsage) {
+        showsWeek = false
         pinned = app.id
         detail = app
     }
 
+    func show(_ page: Page) {
+        guard page != self.page else { return }
+        detail = nil
+        showsWeek = page == .week
+        replay?.pause()
+        replay = page == .day ? Replay() : nil
+    }
+
+    /// Membuka riwayat pada satu waktu.
+    func show(at time: Double) {
+        detail = nil
+        showsWeek = false
+        if let replay { replay.select(time) } else { replay = Replay(at: time) }
+    }
+
+    func show(_ session: Session) {
+        detail = nil
+        showsWeek = false
+        if let replay { replay.open(session) } else { replay = Replay(session: session) }
+    }
+
+    /// Mulai merekam, atau selesai dan langsung membuka hasilnya.
+    func toggleRecording() {
+        if Sessions.shared.began == nil { Sessions.shared.begin() } else if let session = Sessions.shared.finish() { show(session) }
+    }
+
+    func mute(_ advice: Advice) {
+        Preferences.shared.mutedAdvice.append(advice.id)
+        self.advice.removeAll { $0.id == advice.id }
+    }
+
     init() {
         restart()
+        _ = AppActivity.shared
+        WeekLog.shared.start()
         // Supaya kenaikan memori yang dimulai sebelum Tirta dibuka ulang tetap terlihat.
         Task {
             guard Preferences.shared.keepsHistory else { return }
@@ -197,20 +264,18 @@ final class SystemMonitor {
         if isVisible {
             let wasHidden = visible.isEmpty
             visible.insert(surface)
-            frame = buffer
+            // Yang tampil terakhir kali sudah basi, jadi judulnya tidak perlu ditahan.
+            if wasHidden { hold.reset() }
+            publish()
             if wasHidden { refreshApps() }
-            if surface == .menu { refreshToday() }
         } else {
             visible.remove(surface)
         }
     }
 
-    /// Membaca riwayat sehari butuh sesaat, jadi paling sering lima menit sekali.
-    private func refreshToday() {
-        guard Preferences.shared.keepsHistory else { (today, todayDate) = (nil, .distantPast); return }
-        guard Date.now.timeIntervalSince(todayDate) > 300 || !Calendar.current.isDateInToday(todayDate) else { return }
-        todayDate = .now
-        Task { today = await DaySummary.today() }
+    private func publish() {
+        frame = buffer
+        verdict = hold.update(Verdict(buffer), buffer.list.apps)
     }
 
     /// Dipanggil tiap pembacaan, dan segera setelah pilihannya diganti di Pengaturan.
@@ -226,7 +291,8 @@ final class SystemMonitor {
             let list = await sampler.freshApps()
             buffer.list = list
             buffer.steadyCPU = buffer.now.cpu.total
-            if !visible.isEmpty { (frame.list, frame.steadyCPU) = (list, buffer.steadyCPU) }
+            hold.reset()
+            if !visible.isEmpty { publish() }
         }
     }
 
@@ -245,20 +311,39 @@ final class SystemMonitor {
 
     private func tick() async {
         // Saat jendela tertutup, daftar aplikasi cukup dibaca sekali per catatan riwayat.
-        let closing = Preferences.shared.keepsHistory && recorder.isDue(.now, interval: interval)
+        let keeps = Preferences.shared.keepsHistory, isWatching = keeps || Preferences.shared.keepsWeek || Preferences.shared.notifiesBusy || Sessions.shared.began != nil
+        let closing = isWatching && recorder.isDue(.now, interval: interval)
         let snapshot = await sampler.sample(includeProcesses: !visible.isEmpty || closing)
         guard !Task.isCancelled else { return }
-        if Preferences.shared.keepsHistory, let (moment, apps) = recorder.add(snapshot, .now, closing: closing) {
+        Sessions.shared.add(snapshot)
+        if isWatching, let (moment, apps) = recorder.add(snapshot, .now, closing: closing) {
             for app in apps { watch.add(moment.t, id: app.id, name: app.name, memory: app.memory) }
             buffer.rise = watch.rise
-            await HistoryStore.shared.add(moment, apps: apps)
+            advise(moment, apps, snapshot.memory.total)
+            WeekLog.shared.add(moment, apps: apps)
+            if keeps { await HistoryStore.shared.add(moment, apps: apps) }
         }
         buffer.append(snapshot)
         if !Preferences.shared.keepsHistory { buffer.rise = nil }
         Alerts.shared.check(snapshot, buffer.list.apps)
         updateMenuBar()
         if reportsHeat != (snapshot.thermal.celsius != nil) { reportsHeat.toggle() }
+        if reportsGPU != (snapshot.gpu != nil) { reportsGPU.toggle() }
         if reportsPower != (snapshot.power.watts != nil) { reportsPower.toggle() }
-        if !visible.isEmpty { frame = buffer }
+        let small = MiniReading(buffer, Preferences.shared.miniItem)
+        if small != mini { mini = small }
+        if !visible.isEmpty { publish() }
+    }
+
+    private func advise(_ moment: Moment, _ apps: [AppUsage], _ total: UInt64) {
+        let book = WeekLog.shared.book, muted = Preferences.shared.mutedAdvice, day = DayRecord.key(.now)
+        // Aplikasi yang menahan Mac tetap menyala sedang bekerja walau diam, misalnya memutar video.
+        lazy var keepers = Set(AwakeSampler.sample().map(\.id))
+        let found = advisor.update(moment.t, apps.filter { $0.id != Bundle.main.bundlePath }, total: total, busyFor: Preferences.shared.busyMinutes * 60,
+                                   usual: { book.usualMemory($0, before: day) },
+                                   lastUsed: { path in keepers.contains(path) ? nil : AppActivity.shared.lastUsed(path) })
+            .filter { !muted.contains($0.id) }
+        found.filter { $0.kind == .busy }.forEach { Alerts.shared.busy($0) }
+        if found != advice { advice = found }
     }
 }

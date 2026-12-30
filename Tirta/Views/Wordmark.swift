@@ -51,19 +51,26 @@ struct Wordmark: View {
         path.addLine(to: CGPoint(x: 392, y: 92))
     }
 
-    static let waves: Path = {
+    /// Tetesan di atas huruf I, dan air di palang huruf A.
+    static let parts: (drop: Path, wave: Path) = {
         var drop = Path()
         drop.move(to: CGPoint(x: 104, y: -2))
         drop.addCurve(to: CGPoint(x: 115, y: 17), control1: CGPoint(x: 107, y: 5), control2: CGPoint(x: 115, y: 10))
         drop.addArc(center: CGPoint(x: 104, y: 17), radius: 11, startAngle: .degrees(0), endAngle: .degrees(180), clockwise: false)
         drop.addCurve(to: CGPoint(x: 104, y: -2), control1: CGPoint(x: 93, y: 10), control2: CGPoint(x: 101, y: 5))
         // Palang huruf A: menempel di kedua dinding, rata di bawah dan beriak di atas.
-        drop.move(to: CGPoint(x: 331, y: 77))
-        drop.addLine(to: CGPoint(x: 331, y: 61))
-        drop.addCurve(to: CGPoint(x: 358, y: 61), control1: CGPoint(x: 340, y: 53), control2: CGPoint(x: 349, y: 53))
-        drop.addCurve(to: CGPoint(x: 385, y: 61), control1: CGPoint(x: 367, y: 69), control2: CGPoint(x: 376, y: 69))
-        drop.addLine(to: CGPoint(x: 385, y: 77))
-        drop.closeSubpath()
-        return drop
+        var wave = Path()
+        wave.move(to: CGPoint(x: 331, y: 77))
+        wave.addLine(to: CGPoint(x: 331, y: 61))
+        wave.addCurve(to: CGPoint(x: 358, y: 61), control1: CGPoint(x: 340, y: 53), control2: CGPoint(x: 349, y: 53))
+        wave.addCurve(to: CGPoint(x: 385, y: 61), control1: CGPoint(x: 367, y: 69), control2: CGPoint(x: 376, y: 69))
+        wave.addLine(to: CGPoint(x: 385, y: 77))
+        wave.closeSubpath()
+        return (drop, wave)
+    }()
+    static let waves: Path = {
+        var both = parts.drop
+        both.addPath(parts.wave)
+        return both
     }()
 }

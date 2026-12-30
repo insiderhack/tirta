@@ -8,6 +8,9 @@ final class Preferences {
     enum Language: String, CaseIterable { case system, indonesian, english }
     enum Look: String, CaseIterable { case system, light, dark }
 
+    /// Isi jendela mini.
+    enum MiniItem: String, CaseIterable { case cpu, memory, gpu }
+
     /// Angka yang tampil di menu bar.
     enum MenuBarItem: String, CaseIterable { case cpu, memory, heat, power, icon }
 
@@ -29,8 +32,33 @@ final class Preferences {
         }
     }
 
+    /// Satu ringkasan kecil per hari. Mematikannya sekaligus menghapus yang sudah ada.
+    var keepsWeek: Bool {
+        didSet {
+            UserDefaults.standard.set(keepsWeek, forKey: "keepsWeek")
+            Task { @MainActor in if keepsWeek { WeekLog.shared.start() } else { WeekLog.shared.erase() } }
+        }
+    }
+
     /// Mati sampai pengguna menyalakannya dan macOS mengizinkan.
     var notifies: Bool { didSet { UserDefaults.standard.set(notifies, forKey: "notifies") } }
+
+    /// Memberi tahu kalau satu aplikasi terus sibuk selama `busyMinutes`.
+    var notifiesBusy: Bool { didSet { UserDefaults.standard.set(notifiesBusy, forKey: "notifiesBusy") } }
+    var busyMinutes: Double { didSet { UserDefaults.standard.set(busyMinutes, forKey: "busyMinutes") } }
+    /// Saran yang tidak ingin dilihat lagi, dari `Advice.id`.
+    var mutedAdvice: [String] { didSet { UserDefaults.standard.set(mutedAdvice, forKey: "mutedAdvice") } }
+
+    var miniItem: MiniItem { didSet { UserDefaults.standard.set(miniItem.rawValue, forKey: "miniItem") } }
+    /// Jendela mini muncul lagi saat Tirta dibuka, kalau terakhir memang sedang tampil.
+    var showsMini: Bool { didSet { UserDefaults.standard.set(showsMini, forKey: "showsMini") } }
+    /// Mati sampai dipilih, supaya tidak merebut pintasan aplikasi lain.
+    var shortcut: Shortcut {
+        didSet {
+            UserDefaults.standard.set(shortcut.rawValue, forKey: "shortcut")
+            Task { @MainActor in HotKey.shared.use(shortcut) }
+        }
+    }
 
     var menuBar: MenuBarItem { didSet { UserDefaults.standard.set(menuBar.rawValue, forKey: "menuBar") } }
 
@@ -47,9 +75,16 @@ final class Preferences {
         language = saved("language") ?? .system
         look = saved("look") ?? .system
         menuBar = saved("menuBar") ?? .cpu
+        miniItem = saved("miniItem") ?? .cpu
+        shortcut = saved("shortcut") ?? .off
+        showsMini = UserDefaults.standard.bool(forKey: "showsMini")
+        notifiesBusy = UserDefaults.standard.bool(forKey: "notifiesBusy")
+        busyMinutes = UserDefaults.standard.object(forKey: "busyMinutes") as? Double ?? 20
+        mutedAdvice = UserDefaults.standard.stringArray(forKey: "mutedAdvice") ?? []
         checksUpdates = UserDefaults.standard.object(forKey: "checksUpdates") as? Bool ?? true
         notifies = UserDefaults.standard.bool(forKey: "notifies")
         keepsHistory = UserDefaults.standard.object(forKey: "keepsHistory") as? Bool ?? true
+        keepsWeek = UserDefaults.standard.object(forKey: "keepsWeek") as? Bool ?? true
     }
 
     /// Bahasa Indonesia untuk Mac berbahasa Indonesia, selain itu Inggris.

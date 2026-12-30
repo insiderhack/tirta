@@ -173,18 +173,7 @@ enum TankShader {
             float total = max(max(s.inflow.x, s.inflow.y), max(s.inflow.z, s.inflow.w));
             // Chip: sumber beban. Intinya menyala saat ada beban baru, sewarna aliran terbesarnya.
             float3 lit = mix(s.liquid.rgb, s.hot.rgb, smoothstep(0.4, 0.6, hot / max(hot + cold, 0.001)));
-            float pins = max(box(q, float2(17, 17), 1), -box(q, float2(12, 12), 1));
-            float2 comb = abs(fract(q / 6.0 + 0.5) - 0.5) * 6;
-            bool side = abs(q.x) > abs(q.y);
-            float tooth = smoothstep(1.4, 0.7, side ? comb.y : comb.x) * step(min(abs(q.x), abs(q.y)), 9.5);
-            color = mix(color, mix(s.grid.rgb, lit, total * 0.8), smoothstep(0.5, -0.5, pins) * tooth);
-            float shell = box(q, float2(13, 13), 4);
-            color = mix(color, s.glass.rgb, smoothstep(0.6, -0.6, shell) * 0.8);
-            if (shell < 1.5) color = glassEdge(color, s.grid.rgb, shell, boxNormal(q, float2(13), 4), 5, 0.9);
-            float core = box(q, float2(6.5, 6.5), 1.5);
-            float pulse = total * (0.8 + 0.2 * sin(time * 7));
-            color = mix(color, mix(s.grid.rgb, lit + 0.12, pulse), smoothstep(0.6, -0.6, core));
-            color += lit * pulse * 0.35 * exp(-max(core, 0.0) * 0.35) * step(0, core) * step(shell, 0);
+            color = chip(color, q, total, lit, s.glass.rgb, s.grid.rgb, time);
         }
 
         // Pipa pendek dua arah antara swap dan memori, di dekat dasar supaya selalu terendam.

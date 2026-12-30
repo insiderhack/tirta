@@ -53,7 +53,9 @@ struct FadingText: NSViewRepresentable {
             for field in [dry, wet] where changed || field.font != font {
                 field.font = font
                 field.stringValue = text
-                field.setFrameSize(field.intrinsicContentSize)
+                // Sedikit lebih lebar, karena huruf terakhir font rapat melewati lebar yang dihitung.
+                let size = field.intrinsicContentSize
+                field.setFrameSize(NSSize(width: size.width + 4, height: size.height))
             }
             // Garis dasar angka tepat di y = 0; ekor koma boleh turun sedikit di bawahnya.
             let drop = dry.lastBaselineOffsetFromBottom, tail: CGFloat = 12

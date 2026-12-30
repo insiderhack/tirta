@@ -137,27 +137,6 @@ enum FlowShader {
         return mix(color, mix(s.first.rgb, float3(1), 0.55), smoothstep(3.4, 2.4, r));
     }
 
-    // Pusaran di hilir: lengan spiralnya makin nyata saat makin banyak yang dibuang.
-    float3 whirl(float3 color, constant Scene &s, float2 p) {
-        float2 q = p - s.sink.xy;
-        float r = length(q), angle = atan2(q.y, q.x), total = s.sink.w;
-        if (r > 19) return color;
-        color = mix(color, s.glass.rgb, smoothstep(15.6, 14.4, r));
-        // Air dari pipa masuk dari kiri, melingkar sambil menipis, lalu jatuh ke lubang di tengah.
-        float wet = smoothstep(0.0, 0.10, total), hole = 3.4 + 1.2 * total, wall = atan2(q.y, -q.x);
-        float turn = wall < 0 ? wall + 2 * M_PI_F : wall;                       // 0 di mulut pipa, searah putaran
-        float shore = mix(14.2, hole + 1.5, smoothstep(0.0, 1.0, turn / (2 * M_PI_F)) * (1 - total * 0.7));
-        float spiral = 0.5 + 0.5 * sin(angle * 3 + 9 * log(max(r, 1.0)) + s.sink.z);
-        float pool = smoothstep(0.8, -0.8, r - shore) * wet;
-        color = mix(color, s.first.rgb * (0.62 + 0.38 * smoothstep(hole, 12.0, r)), pool);
-        float arms = smoothstep(0.35, 0.95, spiral) * smoothstep(14.5, 11.0, r) * smoothstep(2.0, 6.0, r);
-        color = mix(color, mix(s.grid.rgb, s.first.rgb + 0.22, wet), arms * mix(0.55, 0.75 * pool, wet));
-        color = mix(color, s.surface.rgb * 0.30, smoothstep(hole + 1.2, hole - 1.0, r));
-        color = glassEdge(color, s.grid.rgb, r - 15, q / max(r, 0.1), 5, 0.7);
-        float notch = smoothstep(0.18, 0.30, abs(fract(angle / (2 * M_PI_F) * 12) - 0.5));
-        return mix(color, mix(s.grid.rgb, s.first.rgb, total * 0.8), smoothstep(1.3, 0.5, abs(r - 16.2)) * notch);
-    }
-
     fragment float4 flow(float4 at [[position]], constant Scene &s [[buffer(0)]], constant float *v [[buffer(1)]],
                          constant Water &water [[buffer(2)]], constant float *load [[buffer(3)]],
                          constant Run *runs [[buffer(4)]], constant float2 *cells [[buffer(5)]],
@@ -166,7 +145,7 @@ enum FlowShader {
         float3 behind = backdrop(p, water), color = behind;
         float mid = floor(s.place.y / 2) + 0.5, reach = mid - 1.5, time = s.view.y;
         color = network(color, runs, cells, map, p, s.glass.rgb, s.grid.rgb, s.first.rgb, s.second.rgb, water.place.z);
-        color = whirl(color, s, p);
+        color = whirl(color, p - s.sink.xy, s.sink.z, s.sink.w, s.glass.rgb, s.grid.rgb, s.first.rgb, s.surface.rgb);
         p.y -= s.place.x;                   // mulai sini y dihitung dari atas wadah
         if (p.y < -9) return float4(color, 1);
         color = threads(color, behind, s, load, p, water);

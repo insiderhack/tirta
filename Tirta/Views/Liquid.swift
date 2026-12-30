@@ -126,6 +126,43 @@ enum Liquid {
         return joint(color, glass, grid, thick, d, 1, float2(0, across), 0, h);
     }
 
+    // Pusaran di hilir: lengan spiralnya makin nyata saat makin banyak yang dibuang.
+    float3 whirl(float3 color, float2 q, float spin, float total, float3 glass, float3 grid, float3 tone, float3 surface) {
+        float r = length(q), angle = atan2(q.y, q.x);
+        if (r > 19) return color;
+        color = mix(color, glass, smoothstep(15.6, 14.4, r));
+        // Air dari pipa masuk dari kiri, melingkar sambil menipis, lalu jatuh ke lubang di tengah.
+        float wet = smoothstep(0.0, 0.10, total), hole = 3.4 + 1.2 * total, wall = atan2(q.y, -q.x);
+        float turn = wall < 0 ? wall + 2 * M_PI_F : wall;                       // 0 di mulut pipa, searah putaran
+        float shore = mix(14.2, hole + 1.5, smoothstep(0.0, 1.0, turn / (2 * M_PI_F)) * (1 - total * 0.7));
+        float spiral = 0.5 + 0.5 * sin(angle * 3 + 9 * log(max(r, 1.0)) + spin);
+        float pool = smoothstep(0.8, -0.8, r - shore) * wet;
+        color = mix(color, tone * (0.62 + 0.38 * smoothstep(hole, 12.0, r)), pool);
+        float arms = smoothstep(0.35, 0.95, spiral) * smoothstep(14.5, 11.0, r) * smoothstep(2.0, 6.0, r);
+        color = mix(color, mix(grid, tone + 0.22, wet), arms * mix(0.55, 0.75 * pool, wet));
+        color = mix(color, surface * 0.30, smoothstep(hole + 1.2, hole - 1.0, r));
+        color = glassEdge(color, grid, r - 15, q / max(r, 0.1), 5, 0.7);
+        float notch = smoothstep(0.18, 0.30, abs(fract(angle / (2 * M_PI_F) * 12) - 0.5));
+        return mix(color, mix(grid, tone, total * 0.8), smoothstep(1.3, 0.5, abs(r - 16.2)) * notch);
+    }
+
+    // Chip, sumber airnya. Intinya menyala saat ada beban baru; `lit` = warna aliran terbesarnya.
+    float3 chip(float3 color, float2 q, float total, float3 lit, float3 glass, float3 grid, float time) {
+        float pins = max(box(q, float2(17, 17), 1), -box(q, float2(12, 12), 1));
+        float2 comb = abs(fract(q / 6.0 + 0.5) - 0.5) * 6;
+        bool side = abs(q.x) > abs(q.y);
+        float tooth = smoothstep(1.4, 0.7, side ? comb.y : comb.x) * step(min(abs(q.x), abs(q.y)), 9.5);
+        color = mix(color, mix(grid, lit, total * 0.8), smoothstep(0.5, -0.5, pins) * tooth);
+        float shell = box(q, float2(13, 13), 4);
+        color = mix(color, glass, smoothstep(0.6, -0.6, shell) * 0.8);
+        if (shell < 1.5) color = glassEdge(color, grid, shell, boxNormal(q, float2(13), 4), 5, 0.9);
+        float core = box(q, float2(6.5, 6.5), 1.5);
+        float pulse = total * (0.8 + 0.2 * sin(time * 7));
+        color = mix(color, mix(grid, lit + 0.12, pulse), smoothstep(0.6, -0.6, core));
+        color += lit * pulse * 0.35 * exp(-max(core, 0.0) * 0.35) * step(0, core) * step(shell, 0);
+        return color;
+    }
+
     // Dua aliran berlawanan arah dalam satu pipa: biru masuk ke Mac, toska keluar. Tebalnya sesuai derasnya.
     float4 twin(float3 blue, float3 teal, float thick, float across, float s, float2 shift, float2 flow, bool level, float least, float t) {
         float share = flow.y / max(flow.x + flow.y, 0.001), full = max(min(flow.x + flow.y, 1.0), least);

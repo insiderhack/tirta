@@ -30,20 +30,39 @@ enum AppInfo {
     }
 }
 
-/// Baris kredit di dasar dashboard: versi, pembuat, akun GitHub, dan lisensi.
+/// Baris kredit di dasar dashboard: versi, beban Tirta sendiri, pembuat, akun GitHub, dan lisensi.
 struct CreditsLine: View {
+    var awake: [AwakeKeeper]
+    var own: (cpu: Double, memory: UInt64)
+
     var body: some View {
         HStack(spacing: 0) {
             Wordmark(height: 9)
             CreditLink("  " + AppInfo.version, AppInfo.releases, help: say("Lihat semua versi di GitHub", "See all versions on GitHub"))
             UpdateLink().padding(.leading, 10)
-            Spacer()
+            Text(say("Memakai \(Format.finePercent(own.cpu)) CPU, \(Format.memory(own.memory))", "Using \(Format.finePercent(own.cpu)) CPU, \(Format.memory(own.memory))")).monospacedDigit().padding(.leading, 18)
+                .help(say("Beban Tirta sendiri selama jendela ini terbuka.", "Tirta's own load while this window is open."))
+            keepers.padding(.leading, 18)
+            Spacer(minLength: 12)
             Text(say("Dibuat oleh ", "Made by ")) + Text(AppInfo.author).fontWeight(.semibold).foregroundStyle(Theme.ink.color)
             CreditLink("GitHub @" + AppInfo.account, AppInfo.profile, help: say("Buka profil GitHub", "Open GitHub profile")).padding(.leading, 18)
             CreditLink(say("Lisensi MIT", "MIT License"), AppInfo.repository, help: say("Buka kode sumber Tirta", "Open Tirta's source code")).padding(.leading, 18)
         }
         .font(.system(size: 11)).foregroundStyle(Theme.quiet.color)
         .lineLimit(1)
+    }
+
+    /// Aplikasi yang menahan Mac tetap menyala; rinciannya muncul saat ditunjuk.
+    @ViewBuilder private var keepers: some View {
+        if let first = awake.first {
+            let others = awake.count > 1 ? " +\(awake.count - 1)" : ""
+            let name = first.name.count > 18 ? first.name.prefix(17) + "…" : first.name
+            Label(say("Ditahan menyala oleh \(name)\(others)", "Kept awake by \(name)\(others)"), systemImage: "cup.and.saucer")
+                .help(say("Aplikasi ini meminta Mac supaya tidak tidur:\n", "These apps asked the Mac not to sleep:\n") + awake.map { keeper in
+                    let since = Format.clock(keeper.since.timeIntervalSince1970)
+                    return keeper.name + say(", sejak \(since)", ", since \(since)") + (keeper.holdsDisplay ? say(", layar juga", ", display too") : "")
+                }.joined(separator: "\n"))
+        }
     }
 }
 

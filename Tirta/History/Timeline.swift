@@ -4,8 +4,8 @@ import SwiftUI
 struct Timeline: View {
     static let height: CGFloat = 74
     var replay: Replay
-    var onClose: () -> Void
     @State private var showsEpisodes = false
+    @State private var showsSessions = false
     /// Momen yang sedang ditunjuk di garis waktu.
     @State private var pointed: Episode?
 
@@ -43,15 +43,19 @@ struct Timeline: View {
                 .help(say("Kejadian penting dalam 24 jam terakhir. Klik satu untuk melompat ke sana.", "Notable moments in the last 24 hours. Click one to jump there."))
                 .popover(isPresented: $showsEpisodes, arrowEdge: .bottom) { EpisodeList(replay: replay) }
             }
-            Button(action: onClose) {
-                Text(say("Kembali ke sekarang", "Back to now")).font(.system(size: 12.5, weight: .semibold))
-                    .padding(.horizontal, 14).frame(height: 38)
-                    .background(Theme.glass.color, in: Capsule())
-                    .overlay { Capsule().strokeBorder(Theme.grid.color) }
-                    .contentShape(Capsule())
+            if !Sessions.shared.all.isEmpty {
+                let sessions = Sessions.shared.all
+                Button { showsSessions.toggle() } label: {
+                    Text(say("\(sessions.count) rekaman", sessions.count == 1 ? "1 recording" : "\(sessions.count) recordings"))
+                        .font(.system(size: 12.5, weight: .semibold)).padding(.horizontal, 14).frame(height: 38)
+                        .background(Theme.glass.color, in: Capsule())
+                        .overlay { Capsule().strokeBorder(Theme.grid.color) }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help(say("Bandingkan rekaman sesi Anda.", "Compare your recorded sessions."))
+                .popover(isPresented: $showsSessions, arrowEdge: .bottom) { SessionList(sessions: sessions, opened: replay.session) { replay.open($0) } }
             }
-            .buttonStyle(.plain)
-            .keyboardShortcut(.cancelAction)
         }
         .frame(height: Self.height, alignment: .top)
         // Keterangan momennya boleh menutupi area tangki di bawah.
@@ -77,6 +81,12 @@ struct Timeline: View {
                 .background(Theme.glass.color.opacity(0.7), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Theme.grid.color) }
+            if let session = replay.session, session.end > replay.start {
+                let left = max(x(session.start, width), 0), wide = max(x(session.end, width) - left, 4)
+                RoundedRectangle(cornerRadius: 3).fill(Theme.liquid.color.opacity(0.26))
+                    .overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(Theme.liquid.color, lineWidth: 1.5) }
+                    .frame(width: wide, height: 38).offset(x: min(left, width - wide))
+            }
             HourMarks(start: replay.start, end: replay.end).frame(height: 12).offset(y: 41)
             if let moment = replay.moment {
                 Capsule().fill(Theme.ink.color).frame(width: 3, height: 46)

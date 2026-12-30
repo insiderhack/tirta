@@ -1,33 +1,35 @@
 import SwiftUI
 
 struct DashboardView: View {
-    @Bindable var monitor: SystemMonitor
-    @Environment(\.openSettings) private var openSettings
+    var monitor: SystemMonitor
     @State private var hovered: String?
     /// Tangki yang daftar "Aplikasi lain"-nya sedang terbuka, dan tempat munculnya.
     @State private var opened: Tank.Kind?
     @State private var anchor = CGRect.zero
+    /// Terisi selama rincian baterai terbuka.
+    @State private var health: BatteryHealth?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         // Selama riwayatnya belum terbaca atau masih kosong, yang tampil tetap keadaan sekarang.
         let replay = monitor.replay, past = replay?.moment
         let frame = past == nil ? monitor.frame : replay?.frame ?? monitor.frame
-        let verdict = Verdict(frame)
-        let apps = frame.list.apps
-        let chosen = [hovered, monitor.pinned].compactMap { id in apps.first { $0.id == id } }.first
+        let verdict = past == nil ? monitor.verdict : Verdict(frame)
+        let chosen = [hovered, monitor.pinned].compactMap { id in frame.list.apps.first { $0.id == id } }.first
         let subject = chosen ?? verdict.suspect
-        let tanks = Tank.all(frame, focus: subject?.id)
+        let week = WeekReport(WeekLog.shared.book, isOff: !Preferences.shared.keepsWeek)
 
         VStack(alignment: .leading, spacing: 0) {
-            header(verdict, subject, chosen: chosen != nil, frame)
-            if let replay {
-                Timeline(replay: replay) { monitor.replay = nil }.padding(.top, 14)
+            DashboardHeader(monitor: monitor, verdict: verdict, subject: subject, chosen: chosen != nil, week: week)
+            ZStack {
+                if monitor.showsWeek {
+                    WeekPage(week: week, load: monitor.frame.recentCPU).padding(.top, 16).transition(.opacity)
+                } else {
+                    machine(frame, subject, replay, past).transition(.opacity)
+                }
             }
-            tankArea(tanks, subject?.id, frame.now).padding(.top, replay == nil ? 18 : 6)
-            FlowPanels(frame: frame, interval: past == nil ? monitor.interval : HistoryStore.pace, pace: past == nil ? monitor.interval : Replay.pace,
-                       moment: past?.t, onSelect: toggle)
-                .frame(height: 224)
-            CreditsLine().padding(.horizontal, 2).padding(.top, 7)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.38), value: monitor.showsWeek)
+            CreditsLine(awake: monitor.frame.now.awake, own: monitor.frame.list.own).padding(.horizontal, 2).padding(.top, 7)
         }
         .padding(.horizontal, 28)
         .padding(.bottom, 12)
@@ -35,106 +37,25 @@ struct DashboardView: View {
         .frame(minWidth: 1040, minHeight: 800)
         .foregroundStyle(Theme.ink.color)
         // Di baris tombol jendela, yang memang kosong.
-        .overlay(alignment: .top) { Wordmark(height: 11).offset(y: -20) }
+        .overlay(alignment: .top) { Wordmark(height: 11).offset(y: -20).opacity(Splash.shared.isPlaying ? 0 : 1) }
         .background(Backdrop().ignoresSafeArea().accessibilityHidden(true))
         .background(Theme.surface.color)
+        .overlay { if Splash.shared.isPlaying { SplashView().ignoresSafeArea() } }
         .background(VisibilityReader { 
             monitor.setVisible($0, .dashboard)
             if !$0 { monitor.replay?.pause() }
         })
     }
 
-    private func header(_ verdict: Verdict, _ subject: AppUsage?, chosen: Bool, _ frame: Frame) -> some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 6) {
-                Label { headline(verdict.title) } icon: { Image(systemName: verdict.symbol).font(.system(size: 25, weight: .bold)) }
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                    .contentTransition(.opacity)
-                    .animation(.easeInOut(duration: 0.25), value: verdict.title)
-                HStack(spacing: 7) {
-                    if let subject {
-                        RoundedRectangle(cornerRadius: 3).fill(Theme.focus.color).frame(width: 12, height: 12)
-                        (Text(chosen ? "" : verdict.suspectLabel + "  ")
-                            + Text(subject.name).fontWeight(.bold).foregroundStyle(Theme.ink.color) + Text("   ")
-                            + Lettering.amount(Format.percent(subject.cpu), 14) + Text(" CPU   ")
-                            + Lettering.amount(Format.memory(subject.memory), 14) + Text(say(" memori", " memory")))
-                            .lineLimit(1)
-                        if monitor.pinned != nil {
-                            Group {
-                                Button(say("Lepas sorotan", "Clear highlight")) { monitor.pinned = nil }
-                                if subject.id == monitor.pinned {
-                                    Button(say("Riwayat 24 jam", "24-hour history")) { monitor.showDetail(subject) }.padding(.leading, 8)
-                                }
-                                if subject.id == monitor.pinned, AppCloser.canClose(subject.path) {
-                                    Button(say("Tutup aplikasi…", "Quit app…")) { AppCloser.confirm(subject.name, subject.path) }.padding(.leading, 8)
-                                }
-                            }
-                            .buttonStyle(.plain).underline().foregroundStyle(Theme.ink.color)
-                        }
-                    } else {
-                        Text(say("Sebentar, butuh dua pembacaan.", "One moment, two readings are needed."))
-                    }
-                }
-                .font(.system(size: 14)).foregroundStyle(Theme.quiet.color)
-                .frame(height: 20)
-                .popover(item: $monitor.detail, arrowEdge: .bottom) { app in
-                    AppDetail(app: app) { time in
-                        monitor.detail = nil
-                        if let replay = monitor.replay { replay.select(time) } else { monitor.replay = Replay(at: time) }
-                    }
-                }
-            }
-            Spacer(minLength: 20)
-            VStack(alignment: .trailing, spacing: 6) {
-                if let replay = monitor.replay {
-                    if let moment = replay.moment {
-                        Text(Format.moment(moment.t)).font(Lettering.title(19, .heavy)).monospacedDigit().foregroundStyle(Theme.ink.color)
-                        Text(say("Rata-rata 10 detik", "10-second average"))
-                    }
-                } else {
-                    HStack(spacing: 8) {
-                        Picker(say("Perbarui tiap", "Update every"), selection: $monitor.interval) {
-                            Text(say("1 detik", "1 second")).tag(1.0)
-                            Text(say("2 detik", "2 seconds")).tag(2.0)
-                            Text(say("5 detik", "5 seconds")).tag(5.0)
-                        }
-                        .pickerStyle(.menu).fixedSize()
-                        Button { monitor.replay = Replay() } label: { Label(say("Putar ulang", "Replay"), systemImage: "clock.arrow.circlepath") }
-                            .help(say("Lihat keadaan Mac ini dalam 24 jam terakhir.", "See how this Mac was doing over the last 24 hours."))
-                        Button { openSettings() } label: { Image(systemName: "gearshape") }
-                            .help(say("Pengaturan", "Settings")).accessibilityLabel(say("Pengaturan", "Settings"))
-                    }
-                    HStack(spacing: 14) {
-                        awake(frame.now.awake)
-                        Text("Tirta: \(Format.finePercent(frame.list.own.cpu)) CPU, \(Format.memory(frame.list.own.memory))")
-                            .monospacedDigit()
-                    }
-                    .lineLimit(1).fixedSize()
-                }
-            }
-            .font(.system(size: 11.5)).foregroundStyle(Theme.quiet.color)
+    /// Keadaan Mac pada satu waktu: sekarang, atau di masa lalu.
+    private func machine(_ frame: Frame, _ subject: AppUsage?, _ replay: Replay?, _ past: Moment?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let replay { Timeline(replay: replay).padding(.top, 14) }
+            tankArea(Tank.all(frame, focus: subject?.id), subject?.id, frame.now).padding(.top, replay == nil ? 16 : 6)
+            FlowPanels(frame: frame, interval: past == nil ? monitor.interval : HistoryStore.pace, pace: past == nil ? monitor.interval : Replay.pace,
+                       moment: past?.t, onSelect: toggle)
+                .frame(height: 224)
         }
-    }
-
-    /// Aplikasi yang menahan Mac tetap menyala; rinciannya muncul saat ditunjuk.
-    @ViewBuilder private func awake(_ keepers: [AwakeKeeper]) -> some View {
-        if let first = keepers.first {
-            let others = keepers.count > 1 ? " +\(keepers.count - 1)" : ""
-            let name = first.name.count > 18 ? first.name.prefix(17) + "…" : first.name
-            Label(say("Ditahan menyala oleh \(name)\(others)", "Kept awake by \(name)\(others)"), systemImage: "cup.and.saucer")
-                .help(say("Aplikasi ini meminta Mac supaya tidak tidur:\n", "These apps asked the Mac not to sleep:\n") + keepers.map { keeper in
-                    let since = Format.clock(keeper.since.timeIntervalSince1970)
-                    return keeper.name + say(", sejak \(since)", ", since \(since)") + (keeper.holdsDisplay ? say(", layar juga", ", display too") : "")
-                }.joined(separator: "\n"))
-        }
-    }
-
-    /// Kesimpulannya lebar dan tegas, penyebabnya menyusul lebih ringan di baris yang sama.
-    private func headline(_ title: String) -> Text {
-        let parts = title.split(separator: ",", maxSplits: 1).map(String.init)
-        return Text(parts[0]).font(Lettering.title(26, .heavy)).tracking(-0.4)
-            + Text(parts.count > 1 ? "  " + parts[1].trimmingCharacters(in: .whitespaces) : "")
-                .font(.system(size: 22, weight: .regular)).foregroundStyle(Theme.quiet.color)
     }
 
     private func tankArea(_ tanks: [Tank], _ focus: String?, _ now: Snapshot) -> some View {
@@ -220,7 +141,13 @@ struct DashboardView: View {
         if let battery = power.battery {
             Plate(name: say("Baterai", "Battery"), symbol: "battery.75percent", amount: Format.percent(battery.level), size: 43, level: battery.level,
                   water: battery.isLow ? Theme.inkHeat : Theme.inkWater, detail: battery.label, rect: layout.powerPlate(0))
-                .help(say("Isi baterai. Sisa waktunya perkiraan macOS, dan berubah mengikuti pemakaian.", "Battery level. The time left is macOS's estimate and changes with use."))
+                .help(say("Isi baterai. Sisa waktunya perkiraan macOS, dan berubah mengikuti pemakaian. Klik untuk melihat kesehatannya.", "Battery level. The time left is macOS's estimate and changes with use. Click to see its health."))
+                .onTapGesture { health = BatteryHealth.read() }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { health = BatteryHealth.read() }
+                .popover(isPresented: Binding { health != nil } set: { if !$0 { health = nil } }, attachmentAnchor: .rect(.rect(layout.powerPlate(0))), arrowEdge: .bottom) {
+                    if let health { HealthCard(health: health) }
+                }
         }
         if let watts = power.watts {
             Plate(name: say("Daya", "Power"), symbol: "bolt", amount: Format.watts(watts), size: watts >= 99.5 ? 32 : 40, level: nil,
@@ -237,4 +164,35 @@ struct DashboardView: View {
     }
 
     private func toggle(_ id: String) { monitor.pinned = monitor.pinned == id ? nil : id }
+}
+
+/// Kesehatan baterai, muncul saat papannya diklik.
+struct HealthCard: View {
+    var health: BatteryHealth
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(health.isHealthy ? say("Baterai masih sehat", "The battery is healthy") : say("Baterai perlu diperiksa", "The battery needs a check"))
+                .font(Lettering.title(14)).padding(.bottom, 8)
+            if let capacity = health.capacity { row(say("Kapasitas dibanding saat baru", "Capacity compared to new"), "\(Int((capacity * 100).rounded()))%") }
+            if let cycles = health.cycles { row(say("Siklus pengisian", "Charge cycles"), "\(cycles)") }
+            if !health.isHealthy {
+                Text(say("Di bawah 80%, sekali isi daya terasa lebih cepat habis. Tempat servis Apple bisa mengeceknya.", "Below 80%, a charge runs out noticeably sooner. An Apple service provider can check it."))
+                    .font(.system(size: 11.5)).foregroundStyle(Theme.quiet.color).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+            }
+        }
+        .padding(16).frame(width: 280, alignment: .leading)
+        .foregroundStyle(Theme.ink.color)
+        .background(Theme.surface.color)
+    }
+
+    private func row(_ name: String, _ value: String) -> some View {
+        HStack {
+            Text(name).foregroundStyle(Theme.quiet.color)
+            Spacer()
+            Text(value).fontWeight(.bold).monospacedDigit()
+        }
+        .font(.system(size: 12.5)).frame(height: 28)
+        .overlay(alignment: .top) { Theme.grid.color.frame(height: 1) }
+    }
 }

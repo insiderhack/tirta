@@ -31,16 +31,20 @@ Most system monitors give you numbers and leave you to find the cause. Tirta giv
 - 🚰 **Pipes from source to drain.** Water leaves the chip, fills the tanks, flows to the related panels, and ends in a whirlpool.
 - ⏪ **24-hour replay.** Scrub back to see which app kept your Mac busy last night. The data stays on your Mac.
 - 🚩 **Notable moments.** Tirta flags what is worth a look, such as *"Xcode used 62% of the CPU, for 12 minutes"*. Click one to jump there.
-- 📅 **Today at a glance.** The menu bar panel says how long your Mac was busy today and why. Click it to replay.
+- 📅 **This week.** Seven tanks for seven days, as tall as your Mac was busy. The menu bar panel shows a small version.
+- 💡 **Suggestions when they matter.** Tirta names an app that never stops working, one that uses far more memory than usual, or one you have not opened for hours that still holds a lot of memory.
+- ⏺️ **Record a session.** Record a task, such as a video export, and compare its CPU, temperature and power with other recordings.
+- 🪟 **Mini window.** One small tank that stays above other windows, showing CPU, memory or GPU.
 - 🔎 **One app's history.** See the CPU, memory and disk use of one app over 24 hours. Right-click its name and choose **24-hour history**.
 - 🛑 **Quit from here.** Click a heavy app and quit it from Tirta. It always asks first.
 - 🌐 **Living network and disk.** Water moves with the direction and speed of your data, and the Disk panel names the app using it most.
 - 📈 **Rising memory gets noticed.** Tirta tells you when one app's memory keeps climbing for hours, or when macOS is busy moving memory to disk.
 - ⚡ **Understands Apple Silicon.** Background work on efficiency cores is not called "busy"; the fast cores are what count.
 - ☕ **What keeps your Mac awake.** Apps that stop your Mac from sleeping are named.
-- 🔔 **Few notifications.** Only when memory is almost full or the Mac overheats, and off until you turn them on.
-- 🌡️ **Temperature, fans, battery and power.** Shown only when your Mac reports them. Tirta only reads; it never controls the fans.
+- 🔔 **Few notifications.** When memory is almost full, the Mac overheats, or one app stays busy for too long. Off until you turn them on.
+- 🌡️ **Temperature, fans, battery and power.** Shown only when your Mac reports them; click the battery to see its health. Tirta only reads; it never controls the fans.
 - 💧 **Your choice of menu bar.** Show CPU, memory, temperature, power, or just the icon.
+- ⌨️ **Keyboard shortcut.** Bring up Tirta from any app. Off until you choose the keys in Settings.
 - ⬇️ **News of new versions.** Tirta tells you and opens the download page. It never installs anything by itself.
 - 🌗 **Light and dark, Indonesian and English.** Follows your Mac, or choose in Settings.
 - 🪶 **Stops when you are not looking.** Animation shuts down completely when the window is closed.
@@ -71,6 +75,16 @@ Most system monitors give you numbers and leave you to find the cause. Tirta giv
 </tr>
 </table>
 
+## This week
+
+<img src="docs/week.png" alt="Seven tanks for the last seven days, with hourly detail, causes and notable events below">
+
+- The water level is how long your Mac was busy that day. Orange is the app that kept it busy the longest this week.
+- Dashed lines show the same day last week. They appear once Tirta has recorded two weeks.
+- Click a day to see its busy hours, what caused them, and its notable events.
+- After seven recorded days you can save the summary as an image from the **⋯** button, with app names hidden if you like.
+- Only one small note per day is kept, for 14 days, on your Mac. Turning this off in **Settings** deletes the notes right away.
+
 ## Replay
 
 <img src="docs/replay.png" alt="Dashboard showing an earlier moment, with a 24-hour timeline above it">
@@ -86,7 +100,7 @@ Most system monitors give you numbers and leave you to find the cause. Tirta giv
 </tr>
 </table>
 
-Click **Replay**, then drag the timeline or press play. Orange means the Mac was busy; blank means Tirta was not running.
+Click **24 hours**, then drag the timeline or press play. Orange means the Mac was busy; blank means Tirta was not running.
 
 - Tirta records a 10-second average: usage, sensors, and the names of the apps using the most CPU, memory and disk.
 - Records live in `~/Library/Application Support/io.github.insiderhack.Tirta/History` and take about 5-10 MB. They are never sent anywhere, and anything older than 24 hours deletes itself.
@@ -126,8 +140,8 @@ Measured on an Intel Core i5-10500T iMac (12 threads), updating every 2 seconds:
 | State | Usage |
 | --- | --- |
 | Dashboard open | 12-18% of **one** thread, or 1-1.5% of the whole CPU |
-| Dashboard closed | about 0.8% of one thread, including recording history |
-| Memory | 50-70 MB |
+| Dashboard closed | 0.5-0.8% of one thread, including recording history |
+| Memory | 50-80 MB |
 
 ## Limitations
 

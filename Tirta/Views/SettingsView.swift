@@ -4,12 +4,29 @@ struct SettingsView: View {
     var monitor: SystemMonitor
     @Bindable private var preferences = Preferences.shared
     private let updates = Updates.shared
-    @State private var opensAtLogin = LoginItem.isOn
+    // Diisi saat jendela ini tampil. Nilai awal @State dihitung ulang setiap kali scene diperbarui, juga saat jendelanya
+    // tertutup, dan menanyakan status login ke macOS menahan thread utama.
+    @State private var opensAtLogin = false
+    @State private var needsApproval = false
     @State private var problem: String?
     @State private var isRefused = false
+    @State private var isTaken = HotKey.shared.isTaken
 
     var body: some View {
-        Form {
+        TabView {
+            general.tabItem { Label(say("Umum", "General"), systemImage: "gearshape") }
+            records.tabItem { Label(say("Catatan", "Records"), systemImage: "calendar") }
+            warnings.tabItem { Label(say("Peringatan", "Alerts"), systemImage: "bell") }
+        }
+        .frame(width: 460)
+        .fixedSize(horizontal: false, vertical: true)
+        // Pengguna bisa mengubahnya di System Settings selama jendela ini terbuka.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refreshLogin() }
+        .onAppear { refreshLogin() }
+    }
+
+    private var general: some View {
+        page {
             Section {
                 HStack(spacing: 14) {
                     Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 52, height: 52)
@@ -42,26 +59,27 @@ struct SettingsView: View {
                 .onChange(of: preferences.menuBar) { monitor.updateMenuBar() }
             }
             Section {
-                Toggle(isOn: $preferences.keepsHistory) {
-                    Text(say("Simpan riwayat 24 jam", "Keep a 24-hour history"))
-                    Text(say("Dipakai untuk putar ulang. Hanya ada di Mac ini, dan yang lewat 24 jam terhapus sendiri. Kalau dimatikan, riwayatnya langsung dihapus.",
-                             "Used for replay. It stays on this Mac, and anything older than 24 hours is removed. Turning this off deletes the history right away."))
+                Picker(say("Perbarui tiap", "Update every"), selection: Bindable(monitor).interval) {
+                    Text(say("1 detik", "1 second")).tag(1.0)
+                    Text(say("2 detik", "2 seconds")).tag(2.0)
+                    Text(say("5 detik", "5 seconds")).tag(5.0)
                 }
-            }
-            Section {
-                Toggle(isOn: Binding { preferences.notifies } set: { setNotifies($0) }) {
-                    Text(say("Beri tahu saat gawat", "Notify me when it's serious"))
-                    Text(isRefused
-                         ? say("macOS belum mengizinkan. Nyalakan Tirta di System Settings, bagian Notifications.", "macOS has not allowed this. Turn on Tirta in System Settings, under Notifications.")
-                         : say("Hanya saat memori hampir habis atau Mac kepanasan, paling sering setengah jam sekali.", "Only when memory is almost out or the Mac is overheating, at most every half hour."))
+                Picker(selection: $preferences.shortcut) {
+                    ForEach(Shortcut.allCases, id: \.self) { Text($0.name).tag($0) }
+                } label: {
+                    Text(say("Pintasan keyboard", "Keyboard shortcut"))
+                    Text(isTaken ? say("Pintasan ini sudah dipakai aplikasi lain. Pilih yang lain.", "Another app already uses this shortcut. Choose a different one.")
+                         : say("Memunculkan atau menyembunyikan Tirta dari aplikasi mana pun.", "Shows or hides Tirta from any app."))
                 }
+                // Pendaftarannya selesai sesaat setelah pilihannya berganti.
+                .onChange(of: preferences.shortcut) { Task { isTaken = HotKey.shared.isTaken } }
             }
             Section {
                 Toggle(isOn: Binding { opensAtLogin } set: { setLogin($0) }) {
                     Text(say("Buka Tirta saat login", "Open Tirta at login"))
                     Text(problem ?? say("Tirta langsung berjalan di menu bar, tanpa membuka jendela.", "Tirta starts in the menu bar, without opening its window."))
                 }
-                if LoginItem.needsApproval {
+                if needsApproval {
                     Button(say("Izinkan di System Settings…", "Allow in System Settings…")) { LoginItem.openSystemSettings() }
                 }
             }
@@ -82,11 +100,63 @@ struct SettingsView: View {
                 }
             }
         }
-        .formStyle(.grouped)
-        .frame(width: 440)
-        .fixedSize(horizontal: false, vertical: true)
-        // Pengguna bisa mengubahnya di System Settings selama jendela ini terbuka.
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in opensAtLogin = LoginItem.isOn }
+    }
+
+    private var records: some View {
+        page {
+            Section {
+                Toggle(isOn: $preferences.keepsHistory) {
+                    Text(say("Simpan riwayat 24 jam", "Keep a 24-hour history"))
+                    Text(say("Dipakai untuk halaman 24 jam. Yang lewat 24 jam terhapus sendiri. Kalau dimatikan, riwayatnya langsung dihapus.",
+                             "Used for the 24 hours page. Anything older than 24 hours is removed. Turning this off deletes the history right away."))
+                }
+                Toggle(isOn: $preferences.keepsWeek) {
+                    Text(say("Simpan ringkasan mingguan", "Keep a weekly summary"))
+                    Text(say("Satu catatan kecil per hari untuk halaman Minggu ini, disimpan 14 hari. Kalau dimatikan, catatannya langsung dihapus.",
+                             "One small note per day for the This week page, kept for 14 days. Turning this off deletes the notes right away."))
+                }
+            } footer: {
+                Text(say("Semua catatan hanya ada di Mac ini dan tidak pernah dikirim ke mana pun. Rekaman sesi disimpan sampai Anda menghapusnya.",
+                         "All records stay on this Mac and are never sent anywhere. Session recordings are kept until you delete them."))
+                    .font(.system(size: 11)).foregroundStyle(Theme.quiet.color).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private var warnings: some View {
+        page {
+            Section {
+                Toggle(isOn: Binding { preferences.notifies } set: { setNotifies($0, \.notifies) }) {
+                    Text(say("Beri tahu saat gawat", "Notify me when it's serious"))
+                    Text(isRefused
+                         ? say("macOS belum mengizinkan. Nyalakan Tirta di System Settings, bagian Notifications.", "macOS has not allowed this. Turn on Tirta in System Settings, under Notifications.")
+                         : say("Hanya saat memori hampir habis atau Mac kepanasan, paling sering setengah jam sekali.", "Only when memory is almost out or the Mac is overheating, at most every half hour."))
+                }
+                Toggle(isOn: Binding { preferences.notifiesBusy } set: { setNotifies($0, \.notifiesBusy) }) {
+                    Text(say("Beri tahu kalau aplikasi bandel", "Notify me about runaway apps"))
+                    Text(say("Saat satu aplikasi memakai lebih dari 25% CPU terus-menerus. Paling sering sekali sehari untuk setiap aplikasi.",
+                             "When one app keeps using more than 25% of the CPU. At most once a day for each app."))
+                }
+                Picker(say("Dianggap bandel setelah", "Counts as runaway after"), selection: $preferences.busyMinutes) {
+                    ForEach([10.0, 20, 30, 60], id: \.self) { Text(Format.lasting($0 * 60)).tag($0) }
+                }
+            }
+            if !preferences.mutedAdvice.isEmpty {
+                Section {
+                    LabeledContent {
+                        Button(say("Nyalakan lagi", "Turn back on")) { preferences.mutedAdvice = [] }
+                    } label: {
+                        let count = preferences.mutedAdvice.count
+                        Text(say("\(count) saran dimatikan", count == 1 ? "1 suggestion turned off" : "\(count) suggestions turned off"))
+                        Text(say("Yang Anda minta untuk tidak diingatkan lagi.", "The ones you asked not to be reminded about."))
+                    }
+                }
+            }
+        }
+    }
+
+    private func page<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        Form(content: content).formStyle(.grouped).scrollDisabled(true).fixedSize(horizontal: false, vertical: true)
     }
 
     private var updateStatus: String {
@@ -98,12 +168,12 @@ struct SettingsView: View {
         }
     }
 
-    private func setNotifies(_ on: Bool) {
+    private func setNotifies(_ on: Bool, _ key: ReferenceWritableKeyPath<Preferences, Bool>) {
         isRefused = false
-        guard on else { preferences.notifies = false; return }
+        guard on else { preferences[keyPath: key] = false; return }
         Task {
             let isAllowed = await Alerts.shared.allow()
-            (preferences.notifies, isRefused) = (isAllowed, !isAllowed)
+            (preferences[keyPath: key], isRefused) = (isAllowed, !isAllowed)
         }
     }
 
@@ -114,6 +184,10 @@ struct SettingsView: View {
         } catch {
             problem = say("macOS menolak: \(error.localizedDescription)", "macOS refused: \(error.localizedDescription)")
         }
-        opensAtLogin = LoginItem.isOn
+        refreshLogin()
+    }
+
+    private func refreshLogin() {
+        (opensAtLogin, needsApproval) = (LoginItem.isOn, LoginItem.needsApproval)
     }
 }

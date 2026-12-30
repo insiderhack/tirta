@@ -13,6 +13,8 @@ final class Replay {
     private(set) var episodes: [Episode] = []
     private(set) var index = 0
     private(set) var isPlaying = false
+    /// Rekaman yang sedang dilihat; lepas begitu pengguna berpindah waktu.
+    private(set) var session: Session?
     /// Ujung kanan garis waktu: saat putar ulang dibuka.
     let end = Date().timeIntervalSince1970
     var start: Double { end - HistoryStore.span }
@@ -22,18 +24,35 @@ final class Replay {
     @ObservationIgnored private var player: Task<Void, Never>?
 
     /// `time` = waktu yang langsung ditampilkan; nil berarti yang terbaru.
-    init(_ store: HistoryStore = .shared, at time: Double? = nil) {
+    init(_ store: HistoryStore = .shared, at time: Double? = nil, session: Session? = nil) {
+        self.session = session
         Task {
             let loaded = await store.load()
             archive = loaded
             show(moments.count - 1, continues: false)
-            if let time { select(time) }
+            if let session { open(session) } else if let time { select(time) }
             episodes = await Task.detached { Episode.find(loaded) }.value
         }
     }
 
     func select(_ time: Double) {
         pause()
+        session = nil
+        go(to: time)
+    }
+
+    /// Membuka rekaman di saat CPU-nya paling sibuk.
+    func open(_ session: Session) {
+        pause()
+        let inside = moments.filter { $0.t >= session.start && $0.t <= session.end + HistoryStore.pace }
+        go(to: inside.max { $0.usage.load < $1.usage.load }?.t ?? session.end)
+        self.session = session
+    }
+
+    /// Nama atau isinya berubah, atau rekamannya dihapus.
+    func refresh(_ session: Session?) { self.session = session }
+
+    private func go(to time: Double) {
         guard !moments.isEmpty else { return }
         // Catatan terdekat; di celah saat Mac mati, yang paling dekat dengan kursor.
         var low = 0, high = moments.count - 1
@@ -47,11 +66,13 @@ final class Replay {
 
     func open(_ episode: Episode) {
         pause()
+        session = nil
         show(episode.worst, continues: false)
     }
 
     func move(_ steps: Int) {
         pause()
+        session = nil
         show(index + steps, continues: steps == 1)
     }
 
@@ -64,6 +85,7 @@ final class Replay {
 
     private func play() {
         guard moments.count > 1 else { return }
+        session = nil
         // Dari ujung kanan tidak ada lagi yang bisa diputar, jadi mundur satu jam.
         if index >= moments.count - 1 {
             select(moments[moments.count - 1].t - 3600)
