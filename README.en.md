@@ -31,6 +31,7 @@ Most system monitors give you numbers and leave you to find the cause. Tirta giv
 - 🚰 **Pipes from source to drain.** Water leaves the chip, fills the tanks, flows to the related panels, and ends in a whirlpool.
 - ⏪ **24-hour replay.** Scrub back to see which app kept your Mac busy last night. The data stays on your Mac.
 - 🚩 **Notable moments.** Tirta flags what is worth a look, such as *"Xcode used 62% of the CPU, for 12 minutes"*. Click one to jump there.
+- 📅 **Today at a glance.** The menu bar panel says how long your Mac was busy today and why. Click it to replay.
 - 🔎 **One app's history.** See the CPU, memory and disk use of one app over 24 hours. Right-click its name and choose **24-hour history**.
 - 🛑 **Quit from here.** Click a heavy app and quit it from Tirta. It always asks first.
 - 🌐 **Living network and disk.** Water moves with the direction and speed of your data, and the Disk panel names the app using it most.
@@ -39,6 +40,8 @@ Most system monitors give you numbers and leave you to find the cause. Tirta giv
 - ☕ **What keeps your Mac awake.** Apps that stop your Mac from sleeping are named.
 - 🔔 **Few notifications.** Only when memory is almost full or the Mac overheats, and off until you turn them on.
 - 🌡️ **Temperature, fans, battery and power.** Shown only when your Mac reports them. Tirta only reads; it never controls the fans.
+- 💧 **Your choice of menu bar.** Show CPU, memory, temperature, power, or just the icon.
+- ⬇️ **News of new versions.** Tirta tells you and opens the download page. It never installs anything by itself.
 - 🌗 **Light and dark, Indonesian and English.** Follows your Mac, or choose in Settings.
 - 🪶 **Stops when you are not looking.** Animation shuts down completely when the window is closed.
 
@@ -111,6 +114,10 @@ open Tirta.xcodeproj
 ```
 
 Closing the window does not quit the app; its icon stays in the menu bar. Choose **Quit** there to stop it.
+
+### Internet
+
+Tirta uses the internet for one thing: once a day it asks GitHub for the list of releases. Nothing about your Mac is sent, and you can turn this off in **Settings**.
 
 ## How light it is
 

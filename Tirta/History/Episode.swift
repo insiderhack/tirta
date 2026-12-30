@@ -21,7 +21,7 @@ struct Episode: Identifiable, Sendable {
     /// Paling banyak sebanyak ini, supaya daftarnya tetap berupa ringkasan.
     static let limit = 12
 
-    static func find(_ archive: HistoryStore.Archive) -> [Episode] {
+    static func find(_ archive: HistoryStore.Archive, limit: Int = Episode.limit) -> [Episode] {
         let busy = runs(archive, least: 60) { $0.usage.load > Verdict.busy ? $0.usage.load : 0 }.map { run in
             let cause = archive.busiest(run)
             let average = archive.moments[run.range].reduce(0) { $0 + $1.cpu } / Double(run.range.count)

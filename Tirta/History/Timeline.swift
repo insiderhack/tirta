@@ -6,6 +6,8 @@ struct Timeline: View {
     var replay: Replay
     var onClose: () -> Void
     @State private var showsEpisodes = false
+    /// Momen yang sedang ditunjuk di garis waktu.
+    @State private var pointed: Episode?
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
@@ -52,32 +54,86 @@ struct Timeline: View {
             .keyboardShortcut(.cancelAction)
         }
         .frame(height: Self.height, alignment: .top)
+        // Keterangan momennya boleh menutupi area tangki di bawah.
+        .zIndex(1)
     }
 
     private var track: some View {
         GeometryReader { area in
             let width = area.size.width
             ZStack(alignment: .topLeading) {
-                TimelineChart(moments: replay.moments, start: replay.start, end: replay.end)
-                    .equatable()
-                    .frame(width: width, height: 38)
-                    .background(Theme.glass.color.opacity(0.7), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                    .overlay { RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Theme.grid.color) }
-                HourMarks(start: replay.start, end: replay.end).frame(height: 12).offset(y: 41)
-                if let moment = replay.moment {
-                    Capsule().fill(Theme.ink.color).frame(width: 3, height: 46)
-                        .overlay { Capsule().stroke(Theme.surface.color, lineWidth: 1.5) }
-                        .offset(x: x(moment.t, width) - 1.5, y: -4)
-                }
+                line(width)
+                ForEach(marks(width)) { episode in mark(episode, width) }
+                if let pointed { note(pointed, width) }
             }
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { replay.select(replay.start + min(max($0.location.x / width, 0), 1) * HistoryStore.span) })
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(say("Garis waktu 24 jam", "24-hour timeline"))
-            .accessibilityValue(replay.moment.map { Format.moment($0.t) } ?? "")
-            .accessibilityAdjustableAction { replay.move($0 == .increment ? 30 : -30) }
         }
+    }
+
+    private func line(_ width: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
+            TimelineChart(moments: replay.moments, start: replay.start, end: replay.end)
+                .equatable()
+                .frame(width: width, height: 38)
+                .background(Theme.glass.color.opacity(0.7), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Theme.grid.color) }
+            HourMarks(start: replay.start, end: replay.end).frame(height: 12).offset(y: 41)
+            if let moment = replay.moment {
+                Capsule().fill(Theme.ink.color).frame(width: 3, height: 46)
+                    .overlay { Capsule().stroke(Theme.surface.color, lineWidth: 1.5) }
+                    .offset(x: x(moment.t, width) - 1.5, y: -4)
+            }
+        }
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0).onChanged { replay.select(replay.start + min(max($0.location.x / width, 0), 1) * HistoryStore.span) })
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(say("Garis waktu 24 jam", "24-hour timeline"))
+        .accessibilityValue(replay.moment.map { Format.moment($0.t) } ?? "")
+        .accessibilityAdjustableAction { replay.move($0 == .increment ? 30 : -30) }
+    }
+
+    private static let markSize: CGFloat = 17
+
+    /// Yang berdempetan diwakili oleh yang terpenting; semuanya tetap ada di daftar.
+    private func marks(_ width: CGFloat) -> [Episode] {
+        var kept: [Episode] = []
+        for episode in replay.episodes.sorted(by: { $0.weight > $1.weight })
+        where !kept.contains(where: { abs(x(time($0), width) - x(time(episode), width)) < Self.markSize + 1 }) { kept.append(episode) }
+        return kept
+    }
+
+    private func time(_ episode: Episode) -> Double { replay.moments[episode.worst].t }
+
+    private func mark(_ episode: Episode, _ width: CGFloat) -> some View {
+        let isOpen = replay.index == episode.worst
+        return Button { replay.open(episode) } label: {
+            Image(systemName: episode.symbol).font(.system(size: 8.5, weight: .bold))
+                .foregroundStyle(isOpen ? Theme.surface.color : Theme.ink.color)
+                .frame(width: Self.markSize, height: Self.markSize)
+                .background(isOpen ? Theme.ink.color : Theme.surface.color, in: Circle())
+                .overlay { Circle().strokeBorder(Theme.ink.color.opacity(pointed?.id == episode.id ? 1 : 0.45)) }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { inside in if inside { pointed = episode } else if pointed?.id == episode.id { pointed = nil } }
+        .offset(x: min(max(x(time(episode), width) - Self.markSize / 2, 0), width - Self.markSize), y: -Self.markSize / 2)
+        .accessibilityLabel(episode.title + ", " + episode.when)
+    }
+
+    private func note(_ episode: Episode, _ width: CGFloat) -> some View {
+        let room: CGFloat = 340, middle = x(time(episode), width)
+        return VStack(alignment: .leading, spacing: 1) {
+            Text(episode.title).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+            Text(episode.when).monospacedDigit().foregroundStyle(Theme.quiet.color)
+        }
+        .font(.system(size: 11))
+        .padding(.horizontal, 9).padding(.vertical, 6)
+        .background(Theme.surface.color, in: RoundedRectangle(cornerRadius: 7))
+        .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.grid.color) }
+        .frame(width: room, alignment: middle < room / 2 ? .leading : middle > width - room / 2 ? .trailing : .center)
+        .offset(x: min(max(middle - room / 2, 0), max(width - room, 0)), y: 42)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private func x(_ time: Double, _ width: CGFloat) -> CGFloat { CGFloat((time - replay.start) / HistoryStore.span) * width }
@@ -113,7 +169,7 @@ private struct EpisodeRow: View {
                 Image(systemName: episode.symbol).font(.system(size: 14)).frame(width: 20)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(episode.title).font(.system(size: 12.5, weight: .semibold)).lineLimit(1).truncationMode(.middle)
-                    Text(Format.moment(episode.start) + say(", selama ", ", for ") + Format.duration(episode.seconds))
+                    Text(episode.when)
                         .font(.system(size: 11)).monospacedDigit().foregroundStyle(Theme.quiet.color)
                 }
                 Spacer(minLength: 0)
@@ -157,6 +213,11 @@ private struct TimelineChart: View, Equatable {
             context.fill(busy, with: .color(Theme.focus.color))
         }
     }
+}
+
+extension Episode {
+    /// "Hari ini 9.40, selama 54 menit".
+    var when: String { Format.moment(start) + say(", selama ", ", for ") + Format.duration(seconds) }
 }
 
 extension Format {

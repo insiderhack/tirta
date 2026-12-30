@@ -124,11 +124,11 @@ final class MiniTankView: NSView {
     }
 }
 
-/// Ikon menu bar: tetes air yang terisi setinggi pemakaian CPU.
+/// Ikon menu bar: tetes air yang terisi setinggi angka di sampingnya.
 enum MenuBarIcon {
     @MainActor private static var cache: [Int: NSImage] = [:]
 
-    @MainActor static func image(cpu percent: Int) -> NSImage {
+    @MainActor static func image(level percent: Int) -> NSImage {
         // Sepuluh tingkat cukup untuk ukuran sekecil ini.
         let step = min(max(Int((Double(percent) / 10).rounded(.up)), 0), 10)
         if let hit = cache[step] { return hit }

@@ -8,6 +8,9 @@ final class Preferences {
     enum Language: String, CaseIterable { case system, indonesian, english }
     enum Look: String, CaseIterable { case system, light, dark }
 
+    /// Angka yang tampil di menu bar.
+    enum MenuBarItem: String, CaseIterable { case cpu, memory, heat, power, icon }
+
     static let shared = Preferences()
 
     var language: Language { didSet { UserDefaults.standard.set(language.rawValue, forKey: "language") } }
@@ -29,10 +32,22 @@ final class Preferences {
     /// Mati sampai pengguna menyalakannya dan macOS mengizinkan.
     var notifies: Bool { didSet { UserDefaults.standard.set(notifies, forKey: "notifies") } }
 
+    var menuBar: MenuBarItem { didSet { UserDefaults.standard.set(menuBar.rawValue, forKey: "menuBar") } }
+
+    /// Satu-satunya hal yang membuat Tirta memakai internet.
+    var checksUpdates: Bool {
+        didSet {
+            UserDefaults.standard.set(checksUpdates, forKey: "checksUpdates")
+            Task { @MainActor in if checksUpdates { await Updates.shared.check() } else { Updates.shared.stop() } }
+        }
+    }
+
     private init() {
         func saved<T: RawRepresentable>(_ key: String) -> T? where T.RawValue == String { UserDefaults.standard.string(forKey: key).flatMap(T.init) }
         language = saved("language") ?? .system
         look = saved("look") ?? .system
+        menuBar = saved("menuBar") ?? .cpu
+        checksUpdates = UserDefaults.standard.object(forKey: "checksUpdates") as? Bool ?? true
         notifies = UserDefaults.standard.bool(forKey: "notifies")
         keepsHistory = UserDefaults.standard.object(forKey: "keepsHistory") as? Bool ?? true
     }

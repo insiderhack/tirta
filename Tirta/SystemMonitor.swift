@@ -110,14 +110,49 @@ struct Frame {
     }
 }
 
+/// Tetes air dan angka di menu bar.
+struct MenuBarReading: Equatable {
+    /// Isi tetesnya, dalam persen.
+    var level = 0
+    var text: String? = "0%"
+    var name = "CPU"
+
+    init() {}
+    /// Sensor yang tidak ada di Mac ini diganti CPU.
+    init(_ now: Snapshot, _ item: Preferences.MenuBarItem) {
+        let cpu = Int((now.cpu.total * 100).rounded())
+        (level, text) = (cpu, "\(cpu)%")
+        switch item {
+        case .cpu: break
+        case .icon: text = nil
+        case .memory:
+            level = Int((now.memory.fraction * 100).rounded())
+            (text, name) = ("\(level)%", say("Memori", "Memory"))
+        case .heat:
+            guard let celsius = now.thermal.celsius else { return }
+            level = Int(celsius.rounded())
+            (text, name) = ("\(level)°", say("Suhu", "Temperature"))
+        case .power:
+            // Daya tidak punya batas penuh, jadi tetesnya tetap mengikuti CPU.
+            guard let watts = now.power.watts else { return }
+            (text, name) = ("\(Int(watts.rounded())) W", say("Daya", "Power"))
+        }
+    }
+}
+
 @MainActor @Observable
 final class SystemMonitor {
     enum Surface { case dashboard, menu }
 
     /// Hanya diperbarui saat ada jendela yang terlihat, jadi tidak ada render sia-sia.
     private(set) var frame = Frame()
-    /// Angka di menu bar; terpisah supaya menu bar tidak ikut render ulang tiap tick.
-    private(set) var menuBarCPU = 0
+    /// Isi menu bar; terpisah supaya menu bar tidak ikut render ulang tiap tick.
+    private(set) var menuBar = MenuBarReading()
+    /// Sensor yang dilaporkan Mac ini, supaya Pengaturan hanya menawarkan yang ada.
+    private(set) var reportsHeat = false
+    private(set) var reportsPower = false
+    /// Ringkasan untuk panel menu bar; dibaca dari riwayat saat panelnya dibuka.
+    private(set) var today: DaySummary?
     /// Aplikasi yang disorot pengguna; dipilih di dashboard atau di panel menu bar.
     var pinned: String?
     /// Terisi selama dashboard menampilkan masa lalu.
@@ -138,6 +173,7 @@ final class SystemMonitor {
     @ObservationIgnored private let sampler = Sampler()
     @ObservationIgnored private var recorder = HistoryRecorder()
     @ObservationIgnored private var watch = MemoryWatch()
+    @ObservationIgnored private var todayDate = Date.distantPast
     @ObservationIgnored private var loop: Task<Void, Never>?
 
     func showDetail(_ app: AppUsage) {
@@ -163,9 +199,24 @@ final class SystemMonitor {
             visible.insert(surface)
             frame = buffer
             if wasHidden { refreshApps() }
+            if surface == .menu { refreshToday() }
         } else {
             visible.remove(surface)
         }
+    }
+
+    /// Membaca riwayat sehari butuh sesaat, jadi paling sering lima menit sekali.
+    private func refreshToday() {
+        guard Preferences.shared.keepsHistory else { (today, todayDate) = (nil, .distantPast); return }
+        guard Date.now.timeIntervalSince(todayDate) > 300 || !Calendar.current.isDateInToday(todayDate) else { return }
+        todayDate = .now
+        Task { today = await DaySummary.today() }
+    }
+
+    /// Dipanggil tiap pembacaan, dan segera setelah pilihannya diganti di Pengaturan.
+    func updateMenuBar() {
+        let reading = MenuBarReading(buffer.now, Preferences.shared.menuBar)
+        if reading != menuBar { menuBar = reading }
     }
 
     /// Selama jendela tertutup daftar aplikasi tidak dibaca. Tanpa ini, isinya sempat menunjuk aplikasi yang tadi sibuk.
@@ -205,8 +256,9 @@ final class SystemMonitor {
         buffer.append(snapshot)
         if !Preferences.shared.keepsHistory { buffer.rise = nil }
         Alerts.shared.check(snapshot, buffer.list.apps)
-        let percent = Int((snapshot.cpu.total * 100).rounded())
-        if percent != menuBarCPU { menuBarCPU = percent }
+        updateMenuBar()
+        if reportsHeat != (snapshot.thermal.celsius != nil) { reportsHeat.toggle() }
+        if reportsPower != (snapshot.power.watts != nil) { reportsPower.toggle() }
         if !visible.isEmpty { frame = buffer }
     }
 }

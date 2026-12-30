@@ -31,6 +31,7 @@ Kebanyakan monitor sistem memberi Anda angka, lalu Anda sendiri yang mencari pen
 - 🚰 **Pipa dari hulu ke hilir.** Air masuk dari chip, mengisi tangki, mengalir ke panel yang berhubungan, dan berakhir di pusaran.
 - ⏪ **Putar ulang 24 jam.** Geser garis waktu untuk melihat aplikasi mana yang membuat Mac sibuk tadi malam. Datanya hanya ada di Mac Anda.
 - 🚩 **Momen penting.** Tirta menandai kejadian yang layak dilihat, misalnya *"Xcode memakai 62% CPU, selama 12 menit"*. Klik untuk melompat ke sana.
+- 📅 **Ringkasan hari ini.** Panel menu bar menyebut berapa lama Mac sibuk hari ini dan karena apa. Klik untuk memutarnya ulang.
 - 🔎 **Riwayat satu aplikasi.** Lihat CPU, memori, dan disk satu aplikasi selama 24 jam. Klik kanan namanya, lalu pilih **Riwayat 24 jam**.
 - 🛑 **Tutup dari sini.** Klik aplikasi yang berat, lalu tutup dari Tirta. Selalu bertanya dulu.
 - 🌐 **Jaringan dan disk yang hidup.** Air di pipanya bergerak sesuai arah dan derasnya data, dan panel Disk menyebut aplikasi yang paling banyak memakainya.
@@ -44,6 +45,8 @@ Kebanyakan monitor sistem memberi Anda angka, lalu Anda sendiri yang mencari pen
 - 🔢 **Angka yang terisi air.** Tinggi air di dalam angka mengikuti nilainya.
 - 🎯 **Klik untuk menyorot.** Pilih satu aplikasi untuk melihat jejaknya di CPU dan memori sekaligus, atau **Aplikasi lain** untuk melihat semua isinya.
 - 🗣️ **Indonesia dan Inggris.** Mengikuti bahasa Mac, atau pilih sendiri di Pengaturan.
+- 💧 **Menu bar sesuai pilihan.** Tampilkan CPU, memori, suhu, daya, atau ikonnya saja.
+- ⬇️ **Kabar versi baru.** Tirta memberi tahu dan membukakan halaman unduhannya. Tidak memasang apa pun sendiri.
 - 🌗 **Terang dan gelap.** Mengikuti tampilan macOS atau pilihan Anda, dengan warna utama yang diuji untuk buta warna.
 - 🪶 **Berhenti saat tidak dilihat.** Animasi mati total ketika jendelanya ditutup.
 
@@ -93,7 +96,7 @@ Kebanyakan monitor sistem memberi Anda angka, lalu Anda sendiri yang mencari pen
 
 Klik **Putar ulang**, lalu geser garis waktunya atau tekan tombol putar. Bagian jingga berarti Mac sedang sibuk, dan bagian kosong berarti Tirta tidak berjalan.
 
-- **Momen penting** muncul di tombol bertanda bendera: CPU sibuk lebih dari satu menit, memori hampir habis, memori dipindah ke disk, Mac kepanasan, atau memori satu aplikasi yang terus naik. Paling banyak 12, dan yang gawat didahulukan.
+- **Momen penting** ditandai di atas garis waktu, dan daftarnya ada di tombol bertanda bendera: CPU sibuk lebih dari satu menit, memori hampir habis, memori dipindah ke disk, Mac kepanasan, atau memori satu aplikasi yang terus naik. Paling banyak 12, dan yang gawat didahulukan.
 - **Riwayat satu aplikasi** terbuka dari klik kanan pada namanya. Klik grafiknya untuk melihat seluruh Mac pada waktu itu.
 - Tirta mencatat rata-rata setiap 10 detik: pemakaian, sensor, dan nama aplikasi yang paling banyak memakai CPU, memori, dan disk.
 - Catatannya disimpan di `~/Library/Application Support/io.github.insiderhack.Tirta/History`, sekitar 5-10 MB. Tidak dikirim ke mana pun, dan yang lewat 24 jam terhapus sendiri.
@@ -132,6 +135,10 @@ Tekan **⌘R** di Xcode. Tidak perlu akun Apple Developer.
 
 Menutup jendela tidak mematikan app; ikonnya tetap ada di menu bar. Pilih **Keluar** di sana untuk berhenti.
 
+### Internet
+
+Tirta hanya memakai internet untuk satu hal: sekali sehari menanyakan daftar rilis ke GitHub. Tidak ada data Mac Anda yang ikut dikirim, dan ini bisa dimatikan di **Pengaturan**.
+
 ## Seberapa ringan
 
 Diukur di iMac Intel Core i5-10500T (12 thread), diperbarui tiap 2 detik:
@@ -169,9 +176,11 @@ flowchart LR
 | `Views/Liquid.swift` | Kaca dan air yang dipakai semua gambar Metal |
 | `History/` | Catatan 24 jam dan putar ulang |
 | `History/Episode.swift` | Mencari momen penting |
+| `History/DaySummary.swift` | Ringkasan hari ini |
 | `History/AppTrace.swift` | Riwayat satu aplikasi |
 | `Preferences.swift` | Bahasa, tampilan, dan buka saat login |
 | `Alerts.swift` | Notifikasi saat gawat |
+| `Updates.swift` | Cek versi baru di GitHub |
 | `AppCloser.swift` | Menutup aplikasi, dengan bertanya dulu |
 | `Views/Lettering.swift` | Gaya huruf |
 | `Views/Wordmark.swift` | Tulisan TIRTA; versi SVG-nya di `docs/brand/` |

@@ -36,6 +36,7 @@ struct CreditsLine: View {
         HStack(spacing: 0) {
             Wordmark(height: 9)
             CreditLink("  " + AppInfo.version, AppInfo.releases, help: say("Lihat semua versi di GitHub", "See all versions on GitHub"))
+            UpdateLink().padding(.leading, 10)
             Spacer()
             Text(say("Dibuat oleh ", "Made by ")) + Text(AppInfo.author).fontWeight(.semibold).foregroundStyle(Theme.ink.color)
             CreditLink("GitHub @" + AppInfo.account, AppInfo.profile, help: say("Buka profil GitHub", "Open GitHub profile")).padding(.leading, 18)
@@ -43,6 +44,22 @@ struct CreditsLine: View {
         }
         .font(.system(size: 11)).foregroundStyle(Theme.quiet.color)
         .lineLimit(1)
+    }
+}
+
+/// Muncul hanya saat ada versi baru. Membuka halaman unduhannya; tidak memasang apa pun sendiri.
+struct UpdateLink: View {
+    var body: some View {
+        if let newer = Updates.shared.newer {
+            Link(destination: newer.url) {
+                Label(say("Versi \(newer.version) tersedia", "Version \(newer.version) available"), systemImage: "arrow.down.circle.fill")
+                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.ink.color)
+                    .padding(.horizontal, 8).frame(height: 18)
+                    .background(Theme.focus.color.opacity(0.28), in: Capsule())
+                    .contentShape(Capsule())
+            }
+            .help(say("Buka halaman unduhan di GitHub", "Open the download page on GitHub"))
+        }
     }
 }
 

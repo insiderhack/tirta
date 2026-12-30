@@ -15,13 +15,13 @@ struct TirtaApp: App {
             CommandGroup(replacing: .appInfo) { Button(say("Tentang Tirta", "About Tirta")) { AppInfo.showAbout() } }
         }
 
-        Settings { SettingsView() }
+        Settings { SettingsView(monitor: monitor) }
 
         MenuBarExtra {
             MenuBarView(monitor: monitor)
         } label: {
-            Image(nsImage: MenuBarIcon.image(cpu: monitor.menuBarCPU))
-            Text("\(monitor.menuBarCPU)%").monospacedDigit()
+            Image(nsImage: MenuBarIcon.image(level: monitor.menuBar.level)).accessibilityLabel(monitor.menuBar.name)
+            if let text = monitor.menuBar.text { Text(text).monospacedDigit() }
         }
         .menuBarExtraStyle(.window)
     }
@@ -33,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Saat dibuka otomatis ketika login, cukup hadir di menu bar.
     func applicationDidFinishLaunching(_ notification: Notification) {
         Alerts.shared.start()
+        Updates.shared.start()
         guard LoginItem.isLaunching else { return }
         DispatchQueue.main.async { NSApp.windows.filter { $0.identifier?.rawValue == "dashboard" }.forEach { $0.close() } }
     }

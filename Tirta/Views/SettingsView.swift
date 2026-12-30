@@ -1,7 +1,9 @@
 import SwiftUI
 
 struct SettingsView: View {
+    var monitor: SystemMonitor
     @Bindable private var preferences = Preferences.shared
+    private let updates = Updates.shared
     @State private var opensAtLogin = LoginItem.isOn
     @State private var problem: String?
     @State private var isRefused = false
@@ -30,6 +32,14 @@ struct SettingsView: View {
                     Text(say("Gelap", "Dark")).tag(Preferences.Look.dark)
                 }
                 .pickerStyle(.segmented)
+                Picker(say("Angka di menu bar", "Number in the menu bar"), selection: $preferences.menuBar) {
+                    Text("CPU").tag(Preferences.MenuBarItem.cpu)
+                    Text(say("Memori", "Memory")).tag(Preferences.MenuBarItem.memory)
+                    if monitor.reportsHeat || preferences.menuBar == .heat { Text(say("Suhu", "Temperature")).tag(Preferences.MenuBarItem.heat) }
+                    if monitor.reportsPower || preferences.menuBar == .power { Text(say("Daya", "Power")).tag(Preferences.MenuBarItem.power) }
+                    Text(say("Ikon saja", "Icon only")).tag(Preferences.MenuBarItem.icon)
+                }
+                .onChange(of: preferences.menuBar) { monitor.updateMenuBar() }
             }
             Section {
                 Toggle(isOn: $preferences.keepsHistory) {
@@ -55,12 +65,37 @@ struct SettingsView: View {
                     Button(say("Izinkan di System Settings…", "Allow in System Settings…")) { LoginItem.openSystemSettings() }
                 }
             }
+            Section {
+                Toggle(isOn: $preferences.checksUpdates) {
+                    Text(say("Cek versi baru", "Check for new versions"))
+                    Text(say("Sekali sehari Tirta menanyakan versi terbaru ke GitHub. Data Mac Anda tidak ikut dikirim.",
+                             "Once a day Tirta asks GitHub for the latest version. Nothing about your Mac is sent."))
+                }
+                if preferences.checksUpdates {
+                    LabeledContent {
+                        if let newer = updates.newer {
+                            Link(say("Buka halaman unduhan", "Open download page"), destination: newer.url)
+                        } else {
+                            Button(say("Cek sekarang", "Check now")) { Task { await updates.check() } }.disabled(updates.state == .checking)
+                        }
+                    } label: { Text(updateStatus) }
+                }
+            }
         }
         .formStyle(.grouped)
         .frame(width: 440)
         .fixedSize(horizontal: false, vertical: true)
         // Pengguna bisa mengubahnya di System Settings selama jendela ini terbuka.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in opensAtLogin = LoginItem.isOn }
+    }
+
+    private var updateStatus: String {
+        if let newer = updates.newer { return say("Versi \(newer.version) tersedia", "Version \(newer.version) is available") }
+        return switch updates.state {
+        case .checking: say("Mengecek…", "Checking…")
+        case .failed: say("GitHub tidak bisa dihubungi", "Could not reach GitHub")
+        case .idle: say("Belum ada versi yang lebih baru", "No newer version found")
+        }
     }
 
     private func setNotifies(_ on: Bool) {

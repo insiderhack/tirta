@@ -26,6 +26,7 @@ struct MenuBarView: View {
             }
             .frostHalo()
             apps(frame.list.apps, suspect?.id).frostHalo()
+            if Preferences.shared.keepsHistory { TodayRow(today: monitor.today, onSelect: showToday) }
             footer
         }
         .font(.system(size: 12))
@@ -147,11 +148,18 @@ struct MenuBarView: View {
                 Wordmark(height: 9)
                 CreditLink(AppInfo.version, AppInfo.releases, help: say("Lihat semua versi di GitHub", "See all versions on GitHub"), tone: Theme.quietOnFrost.color)
                 Spacer()
-                CreditLink("GitHub @" + AppInfo.account, AppInfo.profile, help: say("Buka profil GitHub", "Open GitHub profile"), tone: Theme.quietOnFrost.color)
+                if Updates.shared.newer != nil { UpdateLink() } else {
+                    CreditLink("GitHub @" + AppInfo.account, AppInfo.profile, help: say("Buka profil GitHub", "Open GitHub profile"), tone: Theme.quietOnFrost.color)
+                }
             }
-            .font(.system(size: 11))
+            .font(.system(size: 11)).frame(height: 18)
             .frostHalo()
         }
+    }
+
+    private func showToday() {
+        showDashboard()
+        monitor.replay = Replay(at: monitor.today?.highlight)
     }
 
     private func showDashboard() {
@@ -159,6 +167,38 @@ struct MenuBarView: View {
         monitor.replay = nil
         openWindow(id: "dashboard")
         NSApp.activate(ignoringOtherApps: true)
+    }
+}
+
+/// Ringkasan hari ini; diklik untuk membuka putar ulang di kejadian terpentingnya. Tingginya tetap, jadi panel tidak meloncat.
+private struct TodayRow: View {
+    var today: DaySummary?
+    var onSelect: () -> Void
+    @State private var pointed = false
+
+    var body: some View {
+        let parts = today?.text.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) } ?? []
+        Button(action: onSelect) {
+            HStack(spacing: 9) {
+                Image(systemName: "clock.arrow.circlepath").font(.system(size: 12, weight: .semibold))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(say("Hari ini ", "Today: ") + (parts.first ?? "…")).fontWeight(.bold)
+                    // Penyebabnya di baris sendiri, supaya nama aplikasi yang panjang tetap muat.
+                    Text(parts.count > 1 ? parts[1].prefix(1).uppercased() + parts[1].dropFirst() : say("Klik untuk memutar ulang", "Click to replay"))
+                        .font(.system(size: 11)).foregroundStyle(Theme.quietOnFrost.color)
+                }
+                .lineLimit(1).minimumScaleFactor(0.85)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.quietOnFrost.color)
+            }
+            .padding(.horizontal, 10).frame(height: 40)
+            .background(Theme.glass.color.opacity(pointed ? 0.8 : 0.45), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Theme.grid.color.opacity(0.8)) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { pointed = $0 }
+        .help((today.map { say("Hari ini ", "Today: ") + $0.text + ". " } ?? "") + say("Klik untuk memutar ulang.", "Click to replay."))
     }
 }
 
