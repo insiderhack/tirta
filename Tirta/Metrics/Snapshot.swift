@@ -11,6 +11,7 @@ struct Snapshot: Sendable {
     var storage = StorageUsage()
     var thermal = ThermalState()
     var power = PowerUsage()
+    var awake: [AwakeKeeper] = []
     /// nil bila daftar proses tidak diambil (tidak ada jendela yang terlihat).
     var apps: AppList?
 }
@@ -18,6 +19,14 @@ struct Snapshot: Sendable {
 struct CPUUsage: Sendable {
     var total: Double = 0
     var threads: [Double] = []
+    /// Jumlah core cepat, yang selalu lebih dulu di `threads`. nil bila semua core sama, seperti di Intel.
+    var fastCount: Int?
+
+    var fast: Double? { average(fastCount.map { threads.prefix($0) }) }
+    var slow: Double? { average(fastCount.map { threads.dropFirst($0) }) }
+    /// Yang menentukan apakah Mac terasa sibuk: core cepat, atau semuanya bila tidak dibedakan.
+    var load: Double { fast ?? total }
+    private func average(_ part: ArraySlice<Double>?) -> Double? { part.flatMap { $0.isEmpty ? nil : $0.reduce(0, +) / Double($0.count) } }
 }
 
 struct MemoryUsage: Sendable {
@@ -30,6 +39,8 @@ struct MemoryUsage: Sendable {
     var swapUsed: UInt64 = 0
     var total: UInt64 = ProcessInfo.processInfo.physicalMemory
     var pressure: Pressure = .normal
+    /// Laju memori yang dibaca kembali dari disk dan yang dipindahkan ke disk.
+    var swapping = Throughput()
 
     /// Swap dibanding memori fisik. Bukan persen dari total swap, karena macOS mengubah ukurannya sendiri.
     var swapFraction: Double { total > 0 ? Double(swapUsed) / Double(total) : 0 }
@@ -58,8 +69,9 @@ struct ThermalState: Sendable {
     var fastest: Fan? { fans.max { $0.speed < $1.speed } }
     var label: String {
         guard let celsius else { return "" }
-        return isThrottling || celsius >= 90 ? "panas" : celsius >= 70 ? "hangat" : "normal"
+        return isHot ? say("panas", "hot") : celsius >= 70 ? say("hangat", "warm") : "normal"
     }
+    var isHot: Bool { celsius.map { isThrottling || $0 >= 90 } ?? false }
 }
 
 struct PowerUsage: Sendable {
@@ -72,10 +84,11 @@ struct PowerUsage: Sendable {
 
         var isLow: Bool { level <= 0.2 && !isPlugged }
         var label: String {
-            if isCharging { return "mengisi" }
-            if isPlugged { return level > 0.99 ? "penuh" : "dicolok" }
-            guard let minutesLeft else { return "dipakai" }
-            return minutesLeft >= 60 ? "\(minutesLeft / 60) jam lagi" : "\(minutesLeft) menit lagi"
+            if isCharging { return say("mengisi", "charging") }
+            if isPlugged { return level > 0.99 ? say("penuh", "full") : say("dicolok", "plugged in") }
+            guard let minutesLeft else { return say("dipakai", "in use") }
+            return minutesLeft >= 60 ? say("\(minutesLeft / 60) jam lagi", "\(minutesLeft / 60) h left")
+                : say("\(minutesLeft) menit lagi", "\(minutesLeft) min left")
         }
     }
     /// nil bila Mac ini tidak punya baterai.
@@ -105,12 +118,17 @@ struct AppUsage: Identifiable, Sendable {
     /// CPU yang dirata-ratakan, dipakai untuk urutan supaya daftar tidak melompat-lompat.
     var trend: Double = 0
     var memory: UInt64 = 0
+    /// Baca dan tulis disk, byte per detik.
+    var disk = Throughput()
+    var diskTrend: Double = 0
     /// Jumlah proses yang digabung di sini.
     var processes = 0
 }
 
 struct AppList: Sendable {
     var apps: [AppUsage] = []
+    /// Jumlah semua aplikasi yang tidak ada di `apps`. Hanya terisi saat putar ulang, karena riwayat mencatat yang terbesar saja.
+    var rest: AppUsage?
     /// Beban Tirta sendiri.
     var own: (cpu: Double, memory: UInt64) = (0, 0)
 }

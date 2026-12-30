@@ -9,10 +9,10 @@ enum AppInfo {
     static let releases = URL(string: "https://github.com/insiderhack/tirta/releases")!
 
     /// Semua versi 0.x masih beta.
-    static let version: String = {
-        guard let number = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String else { return "pengembangan" }
+    static var version: String {
+        guard let number = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String else { return say("pengembangan", "development") }
         return number.hasPrefix("0.") ? number + " beta" : number
-    }()
+    }
 
     /// Jendela "Tentang Tirta" bawaan macOS, dengan tautan yang bisa diklik.
     @MainActor static func showAbout() {
@@ -20,11 +20,11 @@ enum AppInfo {
         center.alignment = .center
         center.paragraphSpacing = 4
         let base: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: center]
-        let text = NSMutableAttributedString(string: "Monitor Mac dalam bentuk tangki air.\nDibuat oleh \(author)\n", attributes: base)
+        let text = NSMutableAttributedString(string: say("Monitor Mac dalam bentuk tangki air.\nDibuat oleh \(author)\n", "Your Mac as tanks of water.\nMade by \(author)\n"), attributes: base)
         func link(_ title: String, _ url: URL) { text.append(NSAttributedString(string: title, attributes: base.merging([.link: url]) { $1 })) }
         link("GitHub @\(account)", profile)
         text.append(NSAttributedString(string: "\n", attributes: base))
-        link("Kode sumber", repository)
+        link(say("Kode sumber", "Source code"), repository)
         NSApp.activate(ignoringOtherApps: true)
         NSApp.orderFrontStandardAboutPanel(options: [.credits: text, .applicationVersion: version])
     }
@@ -34,12 +34,12 @@ enum AppInfo {
 struct CreditsLine: View {
     var body: some View {
         HStack(spacing: 0) {
-            Text("Tirta").font(Lettering.title(11)).foregroundStyle(Theme.ink.color)
-            CreditLink("  " + AppInfo.version, AppInfo.releases, help: "Lihat semua versi di GitHub")
+            Wordmark(height: 9)
+            CreditLink("  " + AppInfo.version, AppInfo.releases, help: say("Lihat semua versi di GitHub", "See all versions on GitHub"))
             Spacer()
-            Text("Dibuat oleh ") + Text(AppInfo.author).fontWeight(.semibold).foregroundStyle(Theme.ink.color)
-            CreditLink("GitHub @" + AppInfo.account, AppInfo.profile, help: "Buka profil GitHub").padding(.leading, 18)
-            CreditLink("Lisensi MIT", AppInfo.repository, help: "Buka kode sumber Tirta").padding(.leading, 18)
+            Text(say("Dibuat oleh ", "Made by ")) + Text(AppInfo.author).fontWeight(.semibold).foregroundStyle(Theme.ink.color)
+            CreditLink("GitHub @" + AppInfo.account, AppInfo.profile, help: say("Buka profil GitHub", "Open GitHub profile")).padding(.leading, 18)
+            CreditLink(say("Lisensi MIT", "MIT License"), AppInfo.repository, help: say("Buka kode sumber Tirta", "Open Tirta's source code")).padding(.leading, 18)
         }
         .font(.system(size: 11)).foregroundStyle(Theme.quiet.color)
         .lineLimit(1)

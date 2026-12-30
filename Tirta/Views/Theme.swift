@@ -49,7 +49,7 @@ enum Theme {
 }
 
 enum Format {
-    private static let locale = Locale(identifier: "id_ID")
+    private static var locale: Locale { Preferences.shared.locale }
     private static func number(_ value: Double, _ digits: Int) -> String {
         String(format: "%.\(digits)f", locale: locale, value)
     }
@@ -66,15 +66,22 @@ enum Format {
 
     static func storage(_ bytes: Int64) -> String { number(Double(bytes) / 1e9, 0) + " GB" }
 
+    /// "2 jam" atau "1,5 jam".
+    static func hours(_ seconds: Double) -> String {
+        let hours = (seconds / 1800).rounded() / 2
+        return String(format: "%g", locale: locale, hours) + (hours == 1 ? say(" jam", " hour") : say(" jam", " hours"))
+    }
+
     static func celsius(_ value: Double) -> String { number(value, 0) + " °C" }
     static func watts(_ value: Double) -> String { number(value, value < 9.95 ? 1 : 0) + " W" }
     static func speed(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0)).locale(locale)) + " rpm" }
 
+    private static var perSecond: String { say("/dtk", "/s") }
     static func rate(_ bytes: Double) -> String {
         switch bytes {
-        case 1e9...: number(bytes / 1e9, 1) + " GB/dtk"
-        case 1e6...: number(bytes / 1e6, 1) + " MB/dtk"
-        default: number(bytes / 1e3, 0) + " KB/dtk"
+        case 1e9...: number(bytes / 1e9, 1) + " GB" + perSecond
+        case 1e6...: number(bytes / 1e6, 1) + " MB" + perSecond
+        default: number(bytes / 1e3, 0) + " KB" + perSecond
         }
     }
 }

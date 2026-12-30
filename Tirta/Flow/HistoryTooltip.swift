@@ -4,6 +4,8 @@ import SwiftUI
 struct HistoryTooltip: View {
     var back: Int
     var interval: Double
+    /// Waktu ujung kanan grafik saat putar ulang; nil berarti sekarang.
+    var moment: Double?
     var format: (Double) -> String
     var series: [(name: String, values: [Double])]
 
@@ -12,7 +14,7 @@ struct HistoryTooltip: View {
             let index = item.values.count - 1 - back
             return item.values.indices.contains(index) ? "\(item.name) \(format(item.values[index]))" : nil
         }
-        Text((["\(Int(Double(back) * interval)) detik lalu"] + (lines.isEmpty ? ["Belum ada data"] : lines)).joined(separator: "\n"))
+        Text(([moment.map { Format.clock($0 - Double(back) * interval) } ?? say("\(Int(Double(back) * interval)) detik lalu", "\(Int(Double(back) * interval)) seconds ago")] + (lines.isEmpty ? [say("Belum ada data", "No data yet")] : lines)).joined(separator: "\n"))
             .font(.system(size: 11)).monospacedDigit().fixedSize()
             .padding(.horizontal, 8).padding(.vertical, 5)
             .background(Theme.glass.color, in: RoundedRectangle(cornerRadius: 6))
@@ -24,7 +26,7 @@ extension Format {
     /// Rentang waktu yang muat di grafik, misalnya "3 menit".
     static func span(_ interval: Double) -> String {
         let seconds = Int(interval) * Frame.capacity
-        return seconds < 120 ? "\(seconds) detik"
-            : "\(String(format: "%g", locale: Locale(identifier: "id_ID"), Double(seconds) / 60)) menit"
+        return seconds < 120 ? say("\(seconds) detik", "\(seconds) seconds")
+            : String(format: "%g", locale: Preferences.shared.locale, Double(seconds) / 60) + say(" menit", " minutes")
     }
 }

@@ -4,7 +4,7 @@ import Observation
 /// Membaca semua sensor di luar main thread supaya UI tetap mulus.
 private actor Sampler {
     private var cpu = CPUSampler()
-    private let memory = MemorySampler()
+    private var memory = MemorySampler()
     private let gpu = GPUSampler()
     private var network = NetworkSampler()
     private var disk = DiskSampler()
@@ -13,6 +13,8 @@ private actor Sampler {
     private var power = PowerSampler()
     private var storage = StorageUsage()
     private var storageDate = Date.distantPast
+    private var awake: [AwakeKeeper] = []
+    private var awakeDate = Date.distantPast
 
     func sample(includeProcesses: Bool) -> Snapshot {
         // Kapasitas disk jarang berubah, cukup dibaca tiap 30 detik.
@@ -20,9 +22,14 @@ private actor Sampler {
             storage = disk.storage()
             storageDate = .now
         }
+        // Hanya untuk dashboard, dan tidak berubah tiap detik.
+        if includeProcesses, Date.now.timeIntervalSince(awakeDate) > 15 {
+            awake = AwakeSampler.sample()
+            awakeDate = .now
+        }
         return Snapshot(cpu: cpu.sample(), memory: memory.sample(), gpu: gpu.sample(),
                         network: network.sample(), disk: disk.sample(), storage: storage, thermal: thermal.sample(),
-                        power: power.sample(),
+                        power: power.sample(), awake: awake,
                         apps: includeProcesses ? processes.sample() : nil)
     }
 
@@ -42,17 +49,32 @@ struct Frame {
     /// Jumlah pembacaan sejak awal, dipakai grafik yang bergeser untuk mengenali data baru.
     var samples = 0
     var cpu: [Double] = []
+    /// Seperti `cpu`, tetapi hanya core cepat bila Mac ini membedakannya.
+    var load: [Double] = []
+    /// Memori yang dipindahkan ke disk, byte per detik.
+    var swapOut: [Double] = []
     var gpu: [Double] = []
     var download: [Double] = []
     var upload: [Double] = []
     var read: [Double] = []
     var write: [Double] = []
     var list = AppList()
+    var rise: MemoryRise?
 
     /// CPU butuh dua pembacaan sebelum angkanya berarti.
     var isReady: Bool { cpu.count > 1 }
     /// Rata-rata 3 pembacaan terakhir, supaya kesimpulan tidak berubah karena lonjakan sesaat.
-    var recentCPU: Double { cpu.isEmpty ? 0 : cpu.suffix(3).reduce(0, +) / Double(cpu.suffix(3).count) }
+    var recentCPU: Double { Self.recent(cpu) }
+    var recentLoad: Double { Self.recent(load) }
+    var recentSwapOut: Double { Self.recent(swapOut) }
+    private static func recent(_ values: [Double]) -> Double { values.isEmpty ? 0 : values.suffix(3).reduce(0, +) / Double(values.suffix(3).count) }
+
+    /// Aplikasi yang paling banyak memakai disk, hanya bila porsinya memang besar. Proses di balik layar tidak disebut, karena namanya tidak berarti bagi pengguna.
+    var diskUser: AppUsage? {
+        let total = Self.recent(read) + Self.recent(write)
+        guard let app = list.apps.max(by: { $0.diskTrend < $1.diskTrend }), app.path != nil, app.diskTrend >= max(100_000, total * 0.35) else { return nil }
+        return app
+    }
 
     mutating func append(_ snapshot: Snapshot) {
         func push<T>(_ value: T, to history: inout [T]) {
@@ -62,17 +84,20 @@ struct Frame {
         now = snapshot
         samples += 1
         push(snapshot.cpu.total, to: &cpu)
+        push(snapshot.cpu.load, to: &load)
+        push(snapshot.memory.swapping.outgoing, to: &swapOut)
         push(snapshot.gpu ?? 0, to: &gpu)
         push(snapshot.network.incoming, to: &download)
         push(snapshot.network.outgoing, to: &upload)
         push(snapshot.disk.incoming, to: &read)
         push(snapshot.disk.outgoing, to: &write)
         if var next = snapshot.apps {
-            let trends = Dictionary(list.apps.map { ($0.id, $0.trend) }, uniquingKeysWith: max)
+            let trends = Dictionary(list.apps.map { ($0.id, ($0.trend, $0.diskTrend)) }, uniquingKeysWith: { first, _ in first })
             for index in next.apps.indices {
                 let app = next.apps[index]
-                let old = trends[app.id] ?? app.cpu
-                next.apps[index].trend = old + (app.cpu - old) * 0.5
+                let disk = app.disk.incoming + app.disk.outgoing, old = trends[app.id] ?? (app.cpu, disk)
+                next.apps[index].trend = old.0 + (app.cpu - old.0) * 0.5
+                next.apps[index].diskTrend = old.1 + (disk - old.1) * 0.5
             }
             list = next
         }
@@ -89,6 +114,8 @@ final class SystemMonitor {
     private(set) var menuBarCPU = 0
     /// Aplikasi yang disorot pengguna; dipilih di dashboard atau di panel menu bar.
     var pinned: String?
+    /// Terisi selama dashboard menampilkan masa lalu.
+    var replay: Replay?
 
     var interval: Double = UserDefaults.standard.object(forKey: "interval") as? Double ?? 2 {
         didSet {
@@ -101,9 +128,21 @@ final class SystemMonitor {
     @ObservationIgnored private var buffer = Frame()
     @ObservationIgnored private var visible: Set<Surface> = []
     @ObservationIgnored private let sampler = Sampler()
+    @ObservationIgnored private var recorder = HistoryRecorder()
+    @ObservationIgnored private var watch = MemoryWatch()
     @ObservationIgnored private var loop: Task<Void, Never>?
 
-    init() { restart() }
+    init() {
+        restart()
+        // Supaya kenaikan memori yang dimulai sebelum Tirta dibuka ulang tetap terlihat.
+        Task {
+            guard Preferences.shared.keepsHistory else { return }
+            let past = await HistoryStore.shared.load(span: MemoryWatch.span)
+            var watch = MemoryWatch()
+            for moment in past.moments { watch.add(moment, past.names) }
+            self.watch = watch
+        }
+    }
 
     func setVisible(_ isVisible: Bool, _ surface: Surface) {
         if isVisible {
@@ -121,7 +160,10 @@ final class SystemMonitor {
         Task {
             var list = await sampler.freshApps()
             // Rata-ratanya dimulai lagi dari pembacaan ini.
-            for index in list.apps.indices { list.apps[index].trend = list.apps[index].cpu }
+            for index in list.apps.indices {
+                list.apps[index].trend = list.apps[index].cpu
+                list.apps[index].diskTrend = list.apps[index].disk.incoming + list.apps[index].disk.outgoing
+            }
             buffer.list = list
             if !visible.isEmpty { frame.list = list }
         }
@@ -141,9 +183,18 @@ final class SystemMonitor {
     }
 
     private func tick() async {
-        let snapshot = await sampler.sample(includeProcesses: !visible.isEmpty)
+        // Saat jendela tertutup, daftar aplikasi cukup dibaca sekali per catatan riwayat.
+        let closing = Preferences.shared.keepsHistory && recorder.isDue(.now, interval: interval)
+        let snapshot = await sampler.sample(includeProcesses: !visible.isEmpty || closing)
         guard !Task.isCancelled else { return }
+        if Preferences.shared.keepsHistory, let (moment, apps) = recorder.add(snapshot, .now, closing: closing) {
+            for app in apps { watch.add(moment.t, id: app.id, name: app.name, memory: app.memory) }
+            buffer.rise = watch.rise
+            await HistoryStore.shared.add(moment, apps: apps)
+        }
         buffer.append(snapshot)
+        if !Preferences.shared.keepsHistory { buffer.rise = nil }
+        Alerts.shared.check(snapshot, buffer.list.apps)
         let percent = Int((snapshot.cpu.total * 100).rounded())
         if percent != menuBarCPU { menuBarCPU = percent }
         if !visible.isEmpty { frame = buffer }

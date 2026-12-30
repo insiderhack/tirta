@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -4 400 104" width="400" height="104" role="img" aria-label="Tirta">
+  <path fill="#257DE0" d="M104 -2C107 5 115 10 115 17A11 11 0 0 1 93 17C93 10 101 5 104 -2ZM331 77V61C340 53 349 53 358 61C367 69 376 69 385 61V77Z"/>
+  <g fill="none" stroke="#12202E" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8 8H74M41 8V92"/>
+    <path d="M104 44V92"/>
+    <path d="M142 92V8H170A23 23 0 0 1 170 54H142M172 54L194 92"/>
+    <path d="M222 8H288M255 8V92"/>
+    <path d="M324 92V42A34 34 0 0 1 392 42V92"/>
+  </g>
+</svg>

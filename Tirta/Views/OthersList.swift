@@ -2,8 +2,8 @@ import SwiftUI
 
 /// Isi "Aplikasi lain" di satu tangki. Klik satu baris untuk menyorot aplikasinya di semua tangki.
 struct OthersList: View {
-    /// "CPU" atau "Memori"; menentukan angka mana yang diutamakan.
-    var tank: String
+    /// CPU atau memori; menentukan angka mana yang diutamakan.
+    var tank: Tank.Kind
     var layer: TankLayer
     var onSelect: (String) -> Void
     /// Urutan ditahan selama kursor ada di daftar, supaya baris tidak pindah saat mau diklik.
@@ -11,16 +11,16 @@ struct OthersList: View {
 
     var body: some View {
         let apps = ordered
-        let isCPU = tank == "CPU"
+        let isCPU = tank == .cpu
         let most = apps.map { value($0, isCPU) }.max() ?? 0
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Aplikasi lain").font(Lettering.title(14))
+                    Text(say("Aplikasi lain", "Other apps")).font(Lettering.title(14))
                     Spacer()
                     Lettering.amount(layer.amount, 16)
                 }
-                Text("\(apps.count) aplikasi dan proses. Klik satu untuk menyorotnya.")
+                Text(say("\(apps.count) aplikasi dan proses. Klik satu untuk menyorotnya.", "\(apps.count) apps and processes. Click one to highlight it."))
                     .font(.system(size: 11)).foregroundStyle(Theme.quiet.color)
             }
             .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 10)
@@ -32,10 +32,14 @@ struct OthersList: View {
                     }
                 }
                 .padding(.vertical, 6).padding(.horizontal, 8)
+                if layer.unlisted > 0 {
+                    Text(say("Ditambah \(layer.unlisted) aplikasi kecil yang rinciannya tidak dicatat.", "Plus \(layer.unlisted) smaller apps whose details were not recorded."))
+                        .font(.system(size: 11)).foregroundStyle(Theme.quiet.color).padding(.horizontal, 16).padding(.bottom, 10)
+                }
             }
             .onHover { held = $0 ? layer.members.map(\.id) : nil }
         }
-        .frame(width: 330, height: min(CGFloat(apps.count) * OthersRow.height + 82, 420))
+        .frame(width: 330, height: min(CGFloat(apps.count) * OthersRow.height + (layer.unlisted > 0 ? 116 : 82), 420))
         .foregroundStyle(Theme.ink.color)
         .background(Theme.surface.color)
     }
@@ -70,7 +74,7 @@ private struct OthersRow: View {
                 .frame(width: 20, height: 20)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(app.name).font(.system(size: 12.5, weight: .medium)).lineLimit(1).truncationMode(.middle)
-                    Text("\(app.processes) proses, \(isCPU ? memory + " memori" : cpu + " CPU")")
+                    Text(say("\(app.processes) proses", app.processes == 1 ? "1 process" : "\(app.processes) processes") + ", " + (isCPU ? memory + say(" memori", " memory") : cpu + " CPU"))
                         .font(.system(size: 10.5)).monospacedDigit().foregroundStyle(Theme.quiet.color).lineLimit(1)
                 }
                 Spacer(minLength: 6)
@@ -90,8 +94,9 @@ private struct OthersRow: View {
         }
         .buttonStyle(.plain)
         .onHover { pointed = $0 }
+        .appMenu(app.name, app.path)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(app.name), \(cpu) CPU, \(memory) memori")
+        .accessibilityLabel("\(app.name), \(cpu) CPU, \(memory) " + say("memori", "memory"))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { onSelect() }
     }

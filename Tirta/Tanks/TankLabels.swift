@@ -201,6 +201,7 @@ struct TankLabelRow: View {
         let content = HStack(spacing: 7) {
             icon.frame(width: 20, height: 20)
             Text(layer.name).fontWeight(highlighted ? .bold : .medium).lineLimit(1).truncationMode(.tail)
+                .minimumScaleFactor(layer.isApp ? 1 : 0.8)
             Spacer(minLength: 4)
             Lettering.amount(layer.amount, 13.5, ink: layer.isApp ? Theme.ink.color : Theme.quiet.color).lineLimit(1).fixedSize()
         }
@@ -219,6 +220,7 @@ struct TankLabelRow: View {
             Button { onSelect(layer.id) } label: { content }
                 .buttonStyle(.plain)
                 .onHover { onHover($0 ? layer.id : nil) }
+                .appMenu(layer.name, layer.path)
                 .accessibilityAddTraits(highlighted ? .isSelected : [])
         } else if layer.opens {
             Button { onSelect(layer.id) } label: { content }

@@ -2,7 +2,10 @@
 
 <img src="docs/icon.png" width="128" alt="Ikon Tirta">
 
-# Tirta
+<h1><picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/brand/wordmark-dark.svg">
+<img src="docs/brand/wordmark.svg" width="240" alt="Tirta">
+</picture></h1>
 
 **Lihat aplikasi mana yang memenuhi Mac Anda, seperti melihat air di dalam tangki.**
 
@@ -18,7 +21,7 @@
 
 </div>
 
-> **English:** Tirta is a native macOS system monitor that shows CPU, memory, swap, GPU and storage as tanks of water, with each layer being one of your apps. Pipes fill the tanks when usage rises and drain them when it falls. Built with SwiftUI and Metal, no dependencies, MIT licensed. The interface is currently in Indonesian.
+> **English:** Tirta is a native macOS system monitor that shows CPU, memory, swap, GPU and storage as tanks of water, with each layer being one of your apps. Pipes fill the tanks when usage rises and drain them when it falls. Built with SwiftUI and Metal, no dependencies, MIT licensed. Scrub back through the last 24 hours, stored only on your Mac. The interface is available in English and Indonesian.
 
 ## Kenapa berbeda
 
@@ -26,14 +29,21 @@ Kebanyakan monitor sistem memberi Anda angka, lalu Anda sendiri yang mencari pen
 
 - 🫧 **Tangki berisi aplikasi.** Setiap lapisan air adalah satu aplikasi. Puluhan proses Safari digabung menjadi satu "Safari".
 - 🚰 **Pipa dari hulu ke hilir.** Air masuk dari chip, mengisi tangki, mengalir ke panel yang berhubungan, dan berakhir di pusaran.
-- 🌐 **Jaringan dan disk yang hidup.** Air di pipanya bergerak sesuai arah dan derasnya data.
+- ⏪ **Putar ulang 24 jam.** Geser garis waktu untuk melihat aplikasi mana yang membuat Mac sibuk tadi malam. Datanya hanya ada di Mac Anda.
+- 🛑 **Tutup dari sini.** Klik aplikasi yang berat, lalu tutup dari Tirta. Selalu bertanya dulu.
+- 🌐 **Jaringan dan disk yang hidup.** Air di pipanya bergerak sesuai arah dan derasnya data, dan panel Disk menyebut aplikasi yang paling banyak memakainya.
+- 📈 **Memori yang terus naik ketahuan.** Tirta memberi tahu kalau memori satu aplikasi naik terus berjam-jam, atau saat macOS sibuk memindahkan memori ke disk.
+- ⚡ **Paham Apple Silicon.** Kerja latar di core hemat tidak disebut "sibuk"; yang dinilai core cepatnya.
+- ☕ **Siapa yang menahan Mac menyala.** Aplikasi yang membuat Mac tidak bisa tidur disebut namanya.
+- 🔔 **Notifikasi seperlunya.** Hanya saat memori hampir habis atau Mac kepanasan, dan mati sampai Anda menyalakannya.
 - 🌡️ **Suhu dan kipas.** Tampil hanya kalau Mac Anda melaporkannya. Tirta hanya membaca, tidak mengatur kipas.
 - 🔋 **Baterai dan daya.** MacBook menampilkan isi baterai dan watt yang terpakai; Mac tanpa baterai langsung wattnya.
 - 👆 **Bisa diklik.** Klik lapisan untuk menyorot aplikasinya, atau **Aplikasi lain** untuk melihat semua isinya.
 - 🫧 **Fisika sungguhan.** Gelembung, riak, pancuran, dan arus pipa mengikuti rumus aliran air, hanya diperlambat.
 - 🔢 **Angka yang terisi air.** Tinggi air di dalam angka mengikuti nilainya.
 - 🎯 **Klik untuk menyorot.** Pilih satu aplikasi dan lihat jejaknya di CPU dan memori sekaligus.
-- 🌗 **Terang dan gelap.** Mengikuti tampilan macOS, dengan warna utama yang diuji untuk buta warna.
+- 🗣️ **Indonesia dan Inggris.** Mengikuti bahasa Mac, atau pilih sendiri di Pengaturan.
+- 🌗 **Terang dan gelap.** Mengikuti tampilan macOS atau pilihan Anda, dengan warna utama yang diuji untuk buta warna.
 - 🪶 **Berhenti saat tidak dilihat.** Animasi mati total ketika jendelanya ditutup.
 
 ## Cara membacanya
@@ -64,6 +74,17 @@ Kebanyakan monitor sistem memberi Anda angka, lalu Anda sendiri yang mencari pen
 <td align="center"><sub>Ringkasan di menu bar</sub></td>
 </tr>
 </table>
+
+## Putar ulang
+
+<img src="docs/replay.png" alt="Dashboard menampilkan keadaan pagi tadi, dengan garis waktu 24 jam di atasnya">
+
+Klik **Putar ulang**, lalu geser garis waktunya atau tekan tombol putar. Bagian jingga berarti Mac sedang sibuk, dan bagian kosong berarti Tirta tidak berjalan.
+
+- Tirta mencatat rata-rata setiap 10 detik: pemakaian, sensor, dan nama aplikasi yang paling banyak memakai CPU, memori, dan disk.
+- Catatannya disimpan di `~/Library/Application Support/io.github.insiderhack.Tirta/History`, sekitar 5-10 MB. Tidak dikirim ke mana pun, dan yang lewat 24 jam terhapus sendiri.
+- Bisa dimatikan di **Pengaturan**; riwayat yang ada langsung dihapus.
+- Supaya riwayatnya lengkap, nyalakan **Buka Tirta saat login** di tempat yang sama.
 
 ## Memasang
 
@@ -104,7 +125,7 @@ Diukur di iMac Intel Core i5-10500T (12 thread), diperbarui tiap 2 detik:
 | Kondisi | Pemakaian |
 | --- | --- |
 | Dashboard terbuka | sekitar 12% dari **satu** thread, atau 1% dari seluruh CPU |
-| Dashboard ditutup | sekitar 0,5% dari satu thread |
+| Dashboard ditutup | sekitar 0,7% dari satu thread, termasuk mencatat riwayat |
 | Memori | 50-70 MB |
 
 ## Di balik layar
@@ -132,7 +153,12 @@ flowchart LR
 | `Flow/` | Riwayat CPU, rak thread, jaringan, dan disk |
 | `Flow/Plumbing.swift` | Jalur pipa dari tangki sampai pusaran |
 | `Views/Liquid.swift` | Kaca dan air yang dipakai semua gambar Metal |
+| `History/` | Catatan 24 jam dan putar ulang |
+| `Preferences.swift` | Bahasa, tampilan, dan buka saat login |
+| `Alerts.swift` | Notifikasi saat gawat |
+| `AppCloser.swift` | Menutup aplikasi, dengan bertanya dulu |
 | `Views/Lettering.swift` | Gaya huruf |
+| `Views/Wordmark.swift` | Tulisan TIRTA; versi SVG-nya di `docs/brand/` |
 | `Tanks/Physics.swift` | Rumus gelembung dan aliran pipa |
 | `Views/MiniTank.swift` | Tangki kecil dan ikon di menu bar |
 | `Views/FrostedGlass.swift` | Kaca buram di belakang panel menu bar |
@@ -154,7 +180,7 @@ File baru di folder `Tirta/` otomatis masuk ke project.
 
 ## Ikut membantu
 
-Laporan masalah dan pull request dipersilakan. Yang paling dibutuhkan saat ini: hasil uji di Mac lain, terjemahan bahasa Inggris, serta suhu dan kipas.
+Laporan masalah dan pull request dipersilakan. Yang paling dibutuhkan saat ini: hasil uji di Mac lain, serta suhu dan kipas.
 
 ## Lisensi
 

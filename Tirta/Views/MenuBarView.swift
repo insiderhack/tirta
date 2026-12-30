@@ -4,6 +4,7 @@ import SwiftUI
 struct MenuBarView: View {
     var monitor: SystemMonitor
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         let frame = monitor.frame
@@ -14,14 +15,14 @@ struct MenuBarView: View {
             header(verdict).frostHalo()
             HStack(spacing: 12) {
                 tank("CPU", now.cpu.total, hot: suspect?.cpu ?? 0)
-                tank("Memori", now.memory.fraction, hot: Double(suspect?.memory ?? 0) / Double(max(now.memory.total, 1)))
+                tank(say("Memori", "Memory"), now.memory.fraction, hot: Double(suspect?.memory ?? 0) / Double(max(now.memory.total, 1)))
                 if let gpu = now.gpu { tank("GPU", gpu) }
-                tank("Penyimpanan", now.storage.fraction)
+                tank(say("Penyimpanan", "Storage"), now.storage.fraction)
             }
             sensors(now)
             HStack(alignment: .top, spacing: 20) {
-                flow("Jaringan", "Unduh", now.network.incoming, "Unggah", now.network.outgoing)
-                flow("Disk", "Baca", now.disk.incoming, "Tulis", now.disk.outgoing)
+                flow(say("Jaringan", "Network"), say("Unduh", "Down"), now.network.incoming, say("Unggah", "Up"), now.network.outgoing)
+                flow("Disk", say("Baca", "Read"), now.disk.incoming, say("Tulis", "Write"), now.disk.outgoing)
             }
             .frostHalo()
             apps(frame.list.apps, suspect?.id).frostHalo()
@@ -68,10 +69,10 @@ struct MenuBarView: View {
     /// Hanya sensor yang dilaporkan Mac ini.
     @ViewBuilder private func sensors(_ now: Snapshot) -> some View {
         let items: [(name: String, amount: String, hot: Bool)] = [
-            now.power.battery.map { ($0.isPlugged || $0.minutesLeft == nil ? "Baterai" : $0.label, Format.percent($0.level), $0.isLow) },
-            now.power.watts.map { (now.power.isWhole ? "Daya" : "Daya chip", Format.watts($0), false) },
-            now.thermal.celsius.map { ("Suhu", Format.celsius($0), now.thermal.label == "panas") },
-            now.thermal.fastest.map { ("Kipas", Format.speed($0.speed), false) },
+            now.power.battery.map { ($0.isPlugged || $0.minutesLeft == nil ? say("Baterai", "Battery") : $0.label, Format.percent($0.level), $0.isLow) },
+            now.power.watts.map { (now.power.isWhole ? say("Daya", "Power") : say("Daya chip", "Chip power"), Format.watts($0), false) },
+            now.thermal.celsius.map { (say("Suhu", "Temp"), Format.celsius($0), now.thermal.isHot) },
+            now.thermal.fastest.map { (say("Kipas", "Fan"), Format.speed($0.speed), false) },
             now.memory.swapUsed > 0 ? ("Swap", Format.memory(now.memory.swapUsed), false) : nil
         ].compactMap { $0 }
         if !items.isEmpty {
@@ -113,7 +114,7 @@ struct MenuBarView: View {
         let top = all.sorted { $0.trend > $1.trend }.prefix(4)
         let most = max(top.map(\.cpu).max() ?? 0, 0.0001)
         return VStack(alignment: .leading, spacing: 3) {
-            Text("Paling banyak bekerja").font(Lettering.title(11.5)).padding(.bottom, 2)
+            Text(say("Paling banyak bekerja", "Working hardest")).font(Lettering.title(11.5)).padding(.bottom, 2)
             VStack(spacing: 3) {
                 ForEach(top) { app in
                     MiniAppRow(app: app, share: app.cpu / most, isSuspect: app.id == suspect) {
@@ -130,14 +131,20 @@ struct MenuBarView: View {
     private var footer: some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
-                Button { showDashboard() } label: { Text("Buka dashboard").fontWeight(.semibold).frame(maxWidth: .infinity) }
-                Button("Keluar") { NSApp.terminate(nil) }
+                Button { showDashboard() } label: { Text(say("Buka dashboard", "Open dashboard")).fontWeight(.semibold).frame(maxWidth: .infinity) }
+                Button {
+                    NSApp.activate(ignoringOtherApps: true)
+                    openSettings()
+                } label: { Image(systemName: "gearshape") }
+                    .help(say("Pengaturan", "Settings")).accessibilityLabel(say("Pengaturan", "Settings"))
+                Button(say("Keluar", "Quit")) { NSApp.terminate(nil) }
             }
             .buttonStyle(GlassButton())
             HStack {
-                CreditLink("Tirta " + AppInfo.version, AppInfo.releases, help: "Lihat semua versi di GitHub", tone: Theme.quietOnFrost.color)
+                Wordmark(height: 9)
+                CreditLink(AppInfo.version, AppInfo.releases, help: say("Lihat semua versi di GitHub", "See all versions on GitHub"), tone: Theme.quietOnFrost.color)
                 Spacer()
-                CreditLink("GitHub @" + AppInfo.account, AppInfo.profile, help: "Buka profil GitHub", tone: Theme.quietOnFrost.color)
+                CreditLink("GitHub @" + AppInfo.account, AppInfo.profile, help: say("Buka profil GitHub", "Open GitHub profile"), tone: Theme.quietOnFrost.color)
             }
             .font(.system(size: 11))
             .frostHalo()
@@ -145,6 +152,8 @@ struct MenuBarView: View {
     }
 
     private func showDashboard() {
+        // Panel ini selalu tentang sekarang.
+        monitor.replay = nil
         openWindow(id: "dashboard")
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -185,7 +194,8 @@ private struct MiniAppRow: View {
         }
         .buttonStyle(.plain)
         .onHover { pointed = $0 }
-        .help("Sorot \(app.name) di dashboard")
+        .appMenu(app.name, app.path)
+        .help(say("Sorot \(app.name) di dashboard", "Highlight \(app.name) in the dashboard"))
     }
 }
 

@@ -2,8 +2,9 @@ import Darwin
 
 struct MemorySampler {
     private let host = mach_host_self()
+    private var swapping = RateCounter()
 
-    func sample() -> MemoryUsage {
+    mutating func sample() -> MemoryUsage {
         var usage = MemoryUsage()
         var stats = vm_statistics64()
         var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.size / MemoryLayout<integer_t>.size)
@@ -19,6 +20,7 @@ struct MemorySampler {
             usage.app = (anonymous > purgeable ? anonymous - purgeable : 0) * page
             usage.wired = UInt64(stats.wire_count) * page
             usage.compressed = UInt64(stats.compressor_page_count) * page
+            usage.swapping = swapping.rate(incoming: stats.swapins * page, outgoing: stats.swapouts * page)
             usage.cached = (UInt64(stats.external_page_count) + purgeable) * page
         }
 

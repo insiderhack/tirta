@@ -2,11 +2,16 @@ import Foundation
 
 /// Menyimpulkan kondisi Mac dalam satu kalimat, dari yang paling mendesak.
 struct Verdict {
+    /// Pemakaian CPU yang mulai disebut sibuk.
+    static let busy = 0.35
+    /// Laju memori ke disk yang mulai terasa lambat, byte per detik.
+    static let swapping = 10e6
+
     var title: String
     var symbol: String
     /// Aplikasi yang disorot secara otomatis.
     var suspect: AppUsage?
-    var suspectLabel = "Paling aktif"
+    var suspectLabel = say("Paling aktif", "Most active")
 
     init(_ frame: Frame) {
         let now = frame.now
@@ -15,29 +20,44 @@ struct Verdict {
         suspect = busiest
 
         guard frame.isReady else {
-            (title, symbol, suspect) = ("Mengukur Mac Anda", "hourglass", nil)
+            (title, symbol, suspect) = (say("Mengukur Mac Anda", "Measuring your Mac"), "hourglass", nil)
             return
         }
         // Hanya menyebut nama bila satu aplikasi memang memakai porsi besar.
-        let cause = busiest.flatMap { $0.trend > frame.recentCPU * 0.35 ? ", terutama karena \($0.name)" : nil } ?? ""
+        let cause = busiest.flatMap { $0.trend > frame.recentCPU * 0.35 ? say(", terutama karena \($0.name)", ", mostly because of \($0.name)") : nil } ?? ""
 
         if now.memory.pressure != .normal {
-            title = "Memori hampir habis" + (largest.map { ", terbesar dipakai \($0.name)" } ?? "")
+            title = say("Memori hampir habis", "Memory is almost full") + (largest.map { say(", terbesar dipakai \($0.name)", ", mostly used by \($0.name)") } ?? "")
             symbol = "exclamationmark.triangle.fill"
-            (suspect, suspectLabel) = (largest, "Pemakai memori terbesar")
+            (suspect, suspectLabel) = (largest, say("Pemakai memori terbesar", "Using the most memory"))
+        } else if frame.recentSwapOut > Self.swapping {
+            title = say("Memori sedang dipindah ke disk", "Memory is moving to disk")
+                + (largest.map { say(", terbesar dipakai \($0.name)", ", mostly used by \($0.name)") } ?? "")
+            symbol = "arrow.left.arrow.right.circle.fill"
+            (suspect, suspectLabel) = (largest, say("Pemakai memori terbesar", "Using the most memory"))
         } else if now.thermal.isThrottling {
-            (title, symbol) = ("Mac Anda kepanasan" + cause, "thermometer.high")
+            (title, symbol) = (say("Mac Anda kepanasan", "Your Mac is overheating") + cause, "thermometer.high")
         } else if let battery = now.power.battery, !battery.isPlugged, battery.level <= 0.1 {
-            (title, symbol) = ("Baterai tinggal \(Format.percent(battery.level)), segera isi daya", "battery.25percent")
-        } else if frame.recentCPU > 0.8 {
-            (title, symbol) = ("CPU hampir penuh" + cause, "exclamationmark.triangle.fill")
+            (title, symbol) = (say("Baterai tinggal \(Format.percent(battery.level)), segera isi daya",
+                                    "Battery down to \(Format.percent(battery.level)), plug in soon"), "battery.25percent")
+        } else if max(frame.recentCPU, frame.recentLoad) > 0.8 {
+            (title, symbol) = (say("CPU hampir penuh", "CPU is almost maxed out") + cause, "exclamationmark.triangle.fill")
         } else if now.storage.total > 0, now.storage.fraction > 0.9 {
-            title = "Penyimpanan hampir penuh, sisa \(Format.storage(now.storage.free))"
+            title = say("Penyimpanan hampir penuh, sisa \(Format.storage(now.storage.free))",
+                        "Storage is almost full, \(Format.storage(now.storage.free)) left")
             symbol = "exclamationmark.triangle.fill"
-        } else if frame.recentCPU > 0.35 {
-            (title, symbol) = ("Mac Anda sedang sibuk" + cause, "flame.fill")
+        } else if frame.recentLoad > Self.busy {
+            (title, symbol) = (say("Mac Anda sedang sibuk", "Your Mac is busy") + cause, "flame.fill")
+        } else if let rise = frame.rise, let app = frame.list.apps.first(where: { $0.id == rise.id }) {
+            title = say("Mac Anda santai, tapi memori \(rise.name) terus naik, \(Format.memory(rise.bytes)) dalam \(Format.hours(rise.seconds))",
+                        "Your Mac is relaxed, but \(rise.name) keeps using more memory, \(Format.memory(rise.bytes)) in \(Format.hours(rise.seconds))")
+            symbol = "chart.line.uptrend.xyaxis"
+            (suspect, suspectLabel) = (app, say("Memorinya terus naik", "Memory keeps rising"))
+        } else if frame.recentCPU > Self.busy {
+            // Hanya core hemat yang sibuk, dan itu memang tempat kerja latar.
+            (title, symbol) = (say("Mac Anda santai, hanya ada kerja latar", "Your Mac is relaxed, just background work"), "checkmark.circle.fill")
         } else {
-            (title, symbol) = ("Mac Anda santai", "checkmark.circle.fill")
+            (title, symbol) = (say("Mac Anda santai", "Your Mac is relaxed"), "checkmark.circle.fill")
         }
     }
 }

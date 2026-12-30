@@ -6,9 +6,17 @@ import Foundation
 struct ProcessSampler {
     private struct Owner { var id: String; var name: String; var path: String?; var start: UInt64 = 0 }
 
-    private var previous: [Int32: UInt64] = [:]
+    private struct Counters { var time, read, written: UInt64 }
+
+    private var previous: [Int32: Counters] = [:]
     private var previousTime: UInt64 = 0
     private var owners: [Int32: Owner] = [:]
+    /// Lama satu satuan mach_absolute_time, dalam detik.
+    private let tick: Double = {
+        var base = mach_timebase_info()
+        mach_timebase_info(&base)
+        return Double(base.numer) / Double(base.denom) / 1e9
+    }()
     private let threadCount = Double(ProcessInfo.processInfo.activeProcessorCount)
 
     /// API macOS yang tidak didokumentasikan: menjawab "proses ini bekerja untuk aplikasi mana?".
@@ -27,7 +35,7 @@ struct ProcessSampler {
         // Waktu CPU proses dan mach_absolute_time memakai satuan yang sama.
         let now = mach_absolute_time()
         let elapsed = Double(max(now - previousTime, 1))
-        var times: [Int32: UInt64] = [:]
+        var times: [Int32: Counters] = [:]
         var liveOwners: [Int32: Owner] = [:]
         var apps: [String: AppUsage] = [:]
         var list = AppList()
@@ -41,15 +49,20 @@ struct ProcessSampler {
             }
             guard status == 0 else { continue }
             let time = info.ri_user_time + info.ri_system_time
-            times[pid] = time
-            var cpu = 0.0
+            let counters = Counters(time: time, read: info.ri_diskio_bytesread, written: info.ri_diskio_byteswritten)
+            times[pid] = counters
+            var cpu = 0.0, disk = Throughput()
             // Nomor proses bisa dipakai ulang, terutama setelah lama tidak dibaca. Waktu mulainya memastikan prosesnya sama.
             let start = info.ri_proc_start_abstime, isSame = owners[pid]?.start == start
-            if isSame, let old = previous[pid], time >= old {
-                cpu = Double(time - old) / elapsed / threadCount
+            if isSame, let old = previous[pid], time >= old.time {
+                cpu = Double(time - old.time) / elapsed / threadCount
+                // Tanpa tambahan beban: angkanya datang bersama waktu CPU.
+                if counters.read >= old.read { disk.incoming = Double(counters.read - old.read) / (elapsed * tick) }
+                if counters.written >= old.written { disk.outgoing = Double(counters.written - old.written) / (elapsed * tick) }
             } else if previousTime > 0, start >= previousTime {
                 // Proses baru lahir di antara dua pembacaan: semua waktunya milik selang ini.
                 cpu = Double(time) / elapsed / threadCount
+                disk = Throughput(incoming: Double(counters.read) / (elapsed * tick), outgoing: Double(counters.written) / (elapsed * tick))
             }
 
             var owner = (isSame ? owners[pid] : nil) ?? Self.findOwner(of: pid)
@@ -58,6 +71,8 @@ struct ProcessSampler {
             apps[owner.id, default: AppUsage(id: owner.id, name: owner.name, path: owner.path)].cpu += cpu
             apps[owner.id]?.memory += info.ri_phys_footprint
             apps[owner.id]?.processes += 1
+            apps[owner.id]?.disk.incoming += disk.incoming
+            apps[owner.id]?.disk.outgoing += disk.outgoing
             if pid == getpid() { list.own = (cpu, info.ri_phys_footprint) }
         }
         previous = times
@@ -65,6 +80,12 @@ struct ProcessSampler {
         owners = liveOwners
         list.apps = Array(apps.values)
         return list
+    }
+
+    /// Aplikasi pemilik satu proses, atau nil kalau bukan bagian dari aplikasi.
+    static func app(of pid: Int32) -> (path: String, name: String)? {
+        let owner = findOwner(of: pid)
+        return owner.path.map { ($0, owner.name) }
     }
 
     private static func findOwner(of pid: Int32) -> Owner {

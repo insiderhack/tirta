@@ -4,6 +4,7 @@ import Darwin
 struct CPUSampler {
     private let host = mach_host_self()
     private var previous: [UInt32] = []
+    private let kinds = CoreKinds.read()
 
     mutating func sample() -> CPUUsage {
         var threadCount: natural_t = 0
@@ -39,6 +40,10 @@ struct CPUSampler {
             busySum += ticks - idle
             tickSum += ticks
         }
-        return CPUUsage(total: tickSum > 0 ? busySum / tickSum : 0, threads: threads)
+        var usage = CPUUsage(total: tickSum > 0 ? busySum / tickSum : 0, threads: threads)
+        if let kinds, kinds.order.count == threads.count {
+            (usage.threads, usage.fastCount) = (kinds.order.map { threads[$0] }, kinds.fast)
+        }
+        return usage
     }
 }

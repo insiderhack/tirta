@@ -5,7 +5,9 @@ import SwiftUI
 struct FlowPanels: View {
     struct Channel: Identifiable {
         typealias Series = (name: String, values: [Double])
-        var id: String
+        enum Kind { case cpu, network, disk }
+        var id: Kind
+        var title: String
         var symbol: String?
         var incoming: Series
         var outgoing: Series?
@@ -24,33 +26,46 @@ struct FlowPanels: View {
     }
 
     var frame: Frame
+    /// Jarak waktu antara dua data.
     var interval: Double
+    /// Jeda datangnya data; berbeda dari `interval` saat putar ulang, karena waktunya dipercepat.
+    var pace: Double
+    /// Waktu yang ditampilkan saat putar ulang; nil berarti sekarang.
+    var moment: Double?
+    var onSelect: (String) -> Void
     @State private var cursor: (channel: Int, x: CGFloat)?
 
     var body: some View {
         let channels = [
-            Channel(id: "Riwayat CPU", incoming: ("Sekarang", frame.cpu), maximum: 1, format: Format.percent),
-            Channel(id: "Jaringan", symbol: "globe", incoming: ("Unduh", frame.download), outgoing: ("Unggah", frame.upload), format: Format.rate),
-            Channel(id: "Disk", symbol: "internaldrive", incoming: ("Baca", frame.read), outgoing: ("Tulis", frame.write), format: Format.rate)
+            Channel(id: .cpu, title: say("Riwayat CPU", "CPU history"), incoming: (moment == nil ? say("Sekarang", "Now") : say("Saat itu", "Then"), frame.cpu), maximum: 1, format: Format.percent),
+            Channel(id: .network, title: say("Jaringan", "Network"), symbol: "globe",
+                    incoming: (say("Unduh", "Down"), frame.download), outgoing: (say("Unggah", "Up"), frame.upload), format: Format.rate),
+            Channel(id: .disk, title: "Disk", symbol: "internaldrive",
+                    incoming: (say("Baca", "Read"), frame.read), outgoing: (say("Tulis", "Write"), frame.write), format: Format.rate)
         ]
         GeometryReader { area in
             let layout = FlowLayout(size: area.size)
             ZStack(alignment: .topLeading) {
-                FlowCanvas(channels: channels, threads: frame.now.cpu.threads, samples: frame.samples, interval: interval)
+                FlowCanvas(channels: channels, threads: frame.now.cpu.threads, samples: frame.samples, interval: pace)
                     .frame(width: area.size.width, height: area.size.height)
                     .accessibilityHidden(true)
-                Text("Air mengalir dari chip ke tangki, lalu ke panel di bawahnya. Yang dilepas dan riwayat yang lewat \(Format.span(interval)) dibuang ke pusaran. Klik lapisan atau namanya untuk rinciannya.")
+                Text(say("Air mengalir dari chip ke tangki, lalu ke panel di bawahnya. Yang dilepas dan riwayat yang lewat \(Format.span(interval)) dibuang ke pusaran. Klik lapisan atau namanya untuk rinciannya.",
+                         "Water flows from the chip into the tanks, then to the panels below. Whatever is released, and history older than \(Format.span(interval)), drains into the whirlpool. Click a layer or its name for details."))
                     .font(.system(size: 11)).foregroundStyle(Theme.quiet.color)
                     .offset(x: 2, y: layout.plots[0].maxY + FlowLayout.foot + 22)
                 threads(layout.rack)
                 ForEach(Array(channels.enumerated()), id: \.element.id) { index, channel in
                     let plot = layout.plots[index]
                     header(channel).offset(x: plot.minX, y: plot.minY - FlowLayout.head)
+                    if channel.id == .disk, let app = frame.diskUser {
+                        diskUser(app).frame(width: plot.width - 48, alignment: .trailing)
+                            .offset(x: plot.minX + 48, y: plot.minY - FlowLayout.head)
+                    }
                     ZStack(alignment: .topLeading) { overlay(channel, index, layout) }
                     HStack {
-                        Text("\(Format.span(interval)) lalu")
+                        Text(moment.map { Format.clock($0 - interval * Double(Frame.capacity)) } ?? say("\(Format.span(interval)) lalu", "\(Format.span(interval)) ago"))
                         Spacer()
-                        Text("sekarang")
+                        Text(moment.map { Format.clock($0) } ?? say("sekarang", "now"))
                     }
                     .font(.system(size: 10)).foregroundStyle(Theme.quiet.color)
                     .padding(.leading, FlowLayout.outlet + 12).padding(.trailing, 2)
@@ -61,14 +76,33 @@ struct FlowPanels: View {
         }
     }
 
+    /// Aplikasi yang paling banyak memakai disk, di ujung kanan judulnya.
+    private func diskUser(_ app: AppUsage) -> some View {
+        Button { onSelect(app.id) } label: {
+            HStack(spacing: 4) {
+                if let path = app.path { Image(nsImage: AppIcons.icon(path)).resizable().frame(width: 15, height: 15) }
+                Text(app.name).font(.system(size: 12, weight: .medium)).lineLimit(1).truncationMode(.tail)
+            }
+            .frame(height: 16).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(say("Paling banyak memakai disk: baca \(Format.rate(app.disk.incoming)), tulis \(Format.rate(app.disk.outgoing)). Klik untuk menyorotnya.",
+                  "Using the disk the most: reading \(Format.rate(app.disk.incoming)), writing \(Format.rate(app.disk.outgoing)). Click to highlight it."))
+        .accessibilityLabel(say("Paling banyak memakai disk: \(app.name)", "Using the disk the most: \(app.name)"))
+    }
+
     /// Keterangan rak thread; tabungnya sendiri digambar di kanvas.
     private func threads(_ rack: CGRect) -> some View {
         let loads = frame.now.cpu.threads
-        let text = "Beban setiap thread CPU saat ini. Yang tersibuk \(Format.percent(loads.max() ?? 0))."
+        let fast = frame.now.cpu.fastCount
+        let kinds = fast.map { say(" \($0) tabung pertama core cepat, sisanya core hemat untuk kerja latar.", " The first \($0) tubes are fast cores, the rest are efficiency cores for background work.") } ?? ""
+        let text = say("Beban setiap thread CPU saat ini. Yang tersibuk \(Format.percent(loads.max() ?? 0)).",
+                       "The load on each CPU thread right now. The busiest is at \(Format.percent(loads.max() ?? 0)).") + kinds
         return VStack(spacing: 0) {
             Color.clear.contentShape(Rectangle()).frame(height: rack.height)
-            Text(loads.isEmpty ? "" : "\(loads.count) thread")
-                .font(.system(size: 10)).foregroundStyle(Theme.quiet.color)
+            Text(loads.isEmpty ? "" : fast.map { say("\($0) cepat, \(loads.count - $0) hemat", "\($0) fast, \(loads.count - $0) efficient") }
+                 ?? say("\(loads.count) thread", "\(loads.count) threads"))
+                .font(.system(size: 10)).foregroundStyle(Theme.quiet.color).lineLimit(1).minimumScaleFactor(0.8)
                 .frame(height: FlowLayout.foot, alignment: .bottom)
         }
         .frame(width: rack.width)
@@ -79,7 +113,7 @@ struct FlowPanels: View {
 
     private func header(_ channel: Channel) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(channel.id).font(Lettering.title(13))
+            Text(channel.title).font(Lettering.title(13))
             HStack(spacing: 16) {
                 if let outgoing = channel.outgoing {
                     reading(channel, channel.incoming, Theme.liquid.color, above: true)
@@ -89,7 +123,7 @@ struct FlowPanels: View {
                     HStack(spacing: 5) {
                         // Bentuknya sama dengan pelampung di dalam grafik.
                         Circle().fill(Theme.liquid.color.opacity(0.55)).frame(width: 7, height: 7)
-                        Text("Tertinggi").foregroundStyle(Theme.quiet.color)
+                        Text(say("Tertinggi", "Peak")).foregroundStyle(Theme.quiet.color)
                         Lettering.amount(channel.format(channel.incoming.values.max() ?? 0), 14)
                     }
                     .font(.system(size: 12)).lineLimit(1).fixedSize()
@@ -130,8 +164,8 @@ struct FlowPanels: View {
                 .font(.system(size: 15)).foregroundStyle(Theme.ink.color)
                 .frame(width: 34, height: 34)
                 .offset(x: port.x - 17, y: port.y - 17)
-                .help(channel.id == "Disk" ? "Air di pipa atas sedang dibaca, di pipa bawah sedang ditulis."
-                                           : "Air di pipa atas sedang diunduh, di pipa bawah sedang diunggah.")
+                .help(channel.id == .disk ? say("Air di pipa atas sedang dibaca, di pipa bawah sedang ditulis.", "The upper pipe is being read, the lower one written.")
+                                           : say("Air di pipa atas sedang diunduh, di pipa bawah sedang diunggah.", "The upper pipe is downloading, the lower one uploading."))
         }
         Color.clear.contentShape(Rectangle())
             .frame(width: plot.width, height: plot.height)
@@ -142,8 +176,8 @@ struct FlowPanels: View {
         if let cursor, cursor.channel == index {
             Rectangle().fill(Theme.ink.color.opacity(0.7)).frame(width: 1, height: plot.height)
                 .offset(x: plot.minX + cursor.x, y: plot.minY).allowsHitTesting(false)
-            HistoryTooltip(back: Int((1 - cursor.x / plot.width) * CGFloat(Frame.capacity)), interval: interval,
-                           format: channel.format, series: channel.series.map { ($0.name == "Sekarang" ? "CPU" : $0.name, $0.values) })
+            HistoryTooltip(back: Int((1 - cursor.x / plot.width) * CGFloat(Frame.capacity)), interval: interval, moment: moment,
+                           format: channel.format, series: channel.series.map { (channel.id == .cpu ? "CPU" : $0.name, $0.values) })
                 .offset(x: plot.minX + (cursor.x > plot.width / 2 ? cursor.x - 140 : cursor.x + 10), y: plot.minY + 6)
         }
     }
