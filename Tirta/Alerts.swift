@@ -32,7 +32,7 @@ final class Alerts: NSObject, UNUserNotificationCenterDelegate {
                  largest.map { say("Terbesar dipakai \($0.name), \(Format.memory($0.memory)).", "\($0.name) uses the most, \(Format.memory($0.memory)).") } ?? "")
         }
         if gate.due(.heat, snapshot.thermal.isThrottling, now) {
-            let busiest = apps.max { $0.trend < $1.trend }
+            let busiest = apps.max { $0.cpu < $1.cpu }
             send(.heat, say("Mac Anda kepanasan", "Your Mac is overheating"),
                  say("macOS memperlambat kerjanya supaya dingin.", "macOS is slowing it down to cool off.")
                     + (busiest.map { say(" Paling aktif: \($0.name).", " Most active: \($0.name).") } ?? ""))

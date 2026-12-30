@@ -34,7 +34,7 @@ enum Theme {
     static let ink = Pair(light: 0x12202E, dark: 0xEEF3F8)
     static let quiet = Pair(light: 0x536373, dark: 0x9BA9B8)
     /// `quiet` di atas kaca buram, yang bisa jadi lebih terang atau lebih gelap tergantung wallpaper.
-    static let quietOnFrost = Pair(light: 0x2B3844, dark: 0xDAE2EA)
+    static let quietOnFrost = Pair(light: 0x2B3844, dark: 0xE4EAF1)
 
     static let liquid = Pair(light: 0x257DE0, dark: 0x338CED)
     static let liquidAlternate = Pair(light: 0x4B95E8, dark: 0x2672C6)

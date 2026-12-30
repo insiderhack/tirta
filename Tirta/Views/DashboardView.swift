@@ -62,6 +62,9 @@ struct DashboardView: View {
                         if monitor.pinned != nil {
                             Group {
                                 Button(say("Lepas sorotan", "Clear highlight")) { monitor.pinned = nil }
+                                if subject.id == monitor.pinned {
+                                    Button(say("Riwayat 24 jam", "24-hour history")) { monitor.showDetail(subject) }.padding(.leading, 8)
+                                }
                                 if subject.id == monitor.pinned, AppCloser.canClose(subject.path) {
                                     Button(say("Tutup aplikasi…", "Quit app…")) { AppCloser.confirm(subject.name, subject.path) }.padding(.leading, 8)
                                 }
@@ -74,6 +77,12 @@ struct DashboardView: View {
                 }
                 .font(.system(size: 14)).foregroundStyle(Theme.quiet.color)
                 .frame(height: 20)
+                .popover(item: $monitor.detail, arrowEdge: .bottom) { app in
+                    AppDetail(app: app) { time in
+                        monitor.detail = nil
+                        if let replay = monitor.replay { replay.select(time) } else { monitor.replay = Replay(at: time) }
+                    }
+                }
             }
             Spacer(minLength: 20)
             VStack(alignment: .trailing, spacing: 6) {
@@ -160,7 +169,8 @@ struct DashboardView: View {
                 }
                 ForEach(Array(zip(tanks, layout.frames)).filter(\.0.hasLabels), id: \.0.id) { tank, frame in
                     TankLabels(tank: tank, frame: frame, focus: focus, onHover: { hovered = $0 },
-                               onSelect: { $0 == tank.layers.first(where: \.opens)?.id ? open(tank, frame) : toggle($0) })
+                               onSelect: { $0 == tank.layers.first(where: \.opens)?.id ? open(tank, frame) : toggle($0) },
+                               onDetail: monitor.showDetail)
                         .frame(width: TankLayout.labels, height: area.size.height)
                         .offset(x: frame.maxX + 1)
                 }
@@ -171,6 +181,9 @@ struct DashboardView: View {
                     OthersList(tank: tank.id, layer: layer) { id in
                         opened = nil
                         monitor.pinned = id
+                    } onDetail: { app in
+                        opened = nil
+                        monitor.showDetail(app)
                     }
                 }
             }

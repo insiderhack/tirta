@@ -115,12 +115,10 @@ struct AppUsage: Identifiable, Sendable {
     var path: String?
     /// Bagian dari seluruh CPU Mac, 0...1. Berbeda dari Activity Monitor yang menghitung per thread.
     var cpu: Double = 0
-    /// CPU yang dirata-ratakan, dipakai untuk urutan supaya daftar tidak melompat-lompat.
-    var trend: Double = 0
     var memory: UInt64 = 0
     /// Baca dan tulis disk, byte per detik.
     var disk = Throughput()
-    var diskTrend: Double = 0
+    var diskRate: Double { disk.incoming + disk.outgoing }
     /// Jumlah proses yang digabung di sini.
     var processes = 0
 }

@@ -10,11 +10,12 @@ struct TankLabels: NSViewRepresentable {
     var focus: String?
     var onHover: (String?) -> Void
     var onSelect: (String) -> Void
+    var onDetail: (AppUsage) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeNSView(context: Context) -> LabelColumn { LabelColumn() }
     func updateNSView(_ view: LabelColumn, context: Context) {
-        view.update(Self.places(tank, frame), focus: focus, moves: !reduceMotion, onHover: onHover, onSelect: onSelect)
+        view.update(Self.places(tank, frame), focus: focus, moves: !reduceMotion, onHover: onHover, onSelect: onSelect, onDetail: onDetail)
     }
 
     /// Label ditaruh sejajar lapisannya, lalu digeser seperlunya supaya tidak bertumpuk.
@@ -61,6 +62,7 @@ final class LabelColumn: NSView {
     private var focus: String?
     /// Selalu versi terbaru, karena baris yang isinya sama tidak dibuat ulang.
     private var onSelect: (String) -> Void = { _ in }
+    private var onDetail: (AppUsage) -> Void = { _ in }
 
     override var isFlipped: Bool { true }
 
@@ -80,9 +82,10 @@ final class LabelColumn: NSView {
         rows.values.forEach(paint)
     }
 
-    func update(_ places: [Place], focus: String?, moves: Bool, onHover: @escaping (String?) -> Void, onSelect: @escaping (String) -> Void) {
+    func update(_ places: [Place], focus: String?, moves: Bool, onHover: @escaping (String?) -> Void, onSelect: @escaping (String) -> Void,
+                onDetail: @escaping (AppUsage) -> Void) {
         self.focus = focus
-        self.onSelect = onSelect
+        (self.onSelect, self.onDetail) = (onSelect, onDetail)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let current = Set(places.map(\.layer.id))
@@ -92,7 +95,7 @@ final class LabelColumn: NSView {
         }
         for place in places {
             let content = TankLabelRow(layer: place.layer, highlighted: place.layer.id == focus, onHover: onHover,
-                                       onSelect: { [weak self] in self?.onSelect($0) })
+                                       onSelect: { [weak self] in self?.onSelect($0) }, onDetail: { [weak self] in self?.onDetail($0) })
             let spot = NSRect(x: Self.leaderWidth, y: place.y - TankLabels.rowHeight / 2,
                               width: TankLayout.labels - Self.leaderWidth + 4, height: TankLabels.rowHeight)
             if let row = rows[place.layer.id] {
@@ -190,6 +193,7 @@ struct TankLabelRow: View {
     var highlighted: Bool
     var onHover: (String?) -> Void
     var onSelect: (String) -> Void
+    var onDetail: (AppUsage) -> Void
     @State private var pointed = false
 
     /// Baris yang tidak berubah tidak perlu digambar ulang.
@@ -201,7 +205,7 @@ struct TankLabelRow: View {
         let content = HStack(spacing: 7) {
             icon.frame(width: 20, height: 20)
             Text(layer.name).fontWeight(highlighted ? .bold : .medium).lineLimit(1).truncationMode(.tail)
-                .minimumScaleFactor(layer.isApp ? 1 : 0.8)
+                .minimumScaleFactor(0.85)
             Spacer(minLength: 4)
             Lettering.amount(layer.amount, 13.5, ink: layer.isApp ? Theme.ink.color : Theme.quiet.color).lineLimit(1).fixedSize()
         }
@@ -220,7 +224,8 @@ struct TankLabelRow: View {
             Button { onSelect(layer.id) } label: { content }
                 .buttonStyle(.plain)
                 .onHover { onHover($0 ? layer.id : nil) }
-                .appMenu(layer.name, layer.path)
+                .help(layer.name)
+                .appMenu(AppUsage(id: layer.id, name: layer.name, path: layer.path)) { onDetail(AppUsage(id: layer.id, name: layer.name, path: layer.path)) }
                 .accessibilityAddTraits(highlighted ? .isSelected : [])
         } else if layer.opens {
             Button { onSelect(layer.id) } label: { content }

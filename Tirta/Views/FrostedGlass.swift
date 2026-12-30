@@ -11,8 +11,8 @@ struct FrostedGlass: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        // Ronanya tipis supaya warna di belakangnya tembus; tulisan dijaga oleh bayangan `frostHalo`.
-        let tint = isSolid ? 1 : scheme == .dark ? 0.46 : 0.34
+        // Setipis mungkin supaya warna di belakangnya tembus, tetapi teks terkecil tetap berkontras 4,5 di atas jendela putih.
+        let tint = isSolid ? 1 : scheme == .dark ? 0.72 : 0.34
         ZStack {
             if !isSolid { Blur() }
             LinearGradient(colors: [Theme.current.color.opacity(tint), Theme.surface.color.opacity(tint)], startPoint: .topLeading, endPoint: .center)

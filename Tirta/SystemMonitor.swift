@@ -53,6 +53,8 @@ struct Frame {
     var load: [Double] = []
     /// Memori yang dipindahkan ke disk, byte per detik.
     var swapOut: [Double] = []
+    /// CPU seluruh Mac yang dilandaikan dengan cara yang sama seperti CPU per aplikasi, supaya jumlahnya cocok.
+    var steadyCPU = 0.0
     var gpu: [Double] = []
     var download: [Double] = []
     var upload: [Double] = []
@@ -72,9 +74,11 @@ struct Frame {
     /// Aplikasi yang paling banyak memakai disk, hanya bila porsinya memang besar. Proses di balik layar tidak disebut, karena namanya tidak berarti bagi pengguna.
     var diskUser: AppUsage? {
         let total = Self.recent(read) + Self.recent(write)
-        guard let app = list.apps.max(by: { $0.diskTrend < $1.diskTrend }), app.path != nil, app.diskTrend >= max(100_000, total * 0.35) else { return nil }
+        guard let app = list.apps.max(by: { $0.diskRate < $1.diskRate }), app.path != nil, app.diskRate >= max(100_000, total * 0.35) else { return nil }
         return app
     }
+
+    private static func ease(_ old: Double, _ new: Double) -> Double { old + (new - old) * 0.5 }
 
     mutating func append(_ snapshot: Snapshot) {
         func push<T>(_ value: T, to history: inout [T]) {
@@ -82,6 +86,7 @@ struct Frame {
             history.append(value)
         }
         now = snapshot
+        steadyCPU = steadyCPU > 0 ? Self.ease(steadyCPU, snapshot.cpu.total) : snapshot.cpu.total
         samples += 1
         push(snapshot.cpu.total, to: &cpu)
         push(snapshot.cpu.load, to: &load)
@@ -92,12 +97,13 @@ struct Frame {
         push(snapshot.disk.incoming, to: &read)
         push(snapshot.disk.outgoing, to: &write)
         if var next = snapshot.apps {
-            let trends = Dictionary(list.apps.map { ($0.id, ($0.trend, $0.diskTrend)) }, uniquingKeysWith: { first, _ in first })
+            // Dilandaikan di sini, jadi urutan, sorotan, dan angka yang tampil selalu memakai nilai yang sama.
+            let earlier = Dictionary(list.apps.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for index in next.apps.indices {
                 let app = next.apps[index]
-                let disk = app.disk.incoming + app.disk.outgoing, old = trends[app.id] ?? (app.cpu, disk)
-                next.apps[index].trend = old.0 + (app.cpu - old.0) * 0.5
-                next.apps[index].diskTrend = old.1 + (disk - old.1) * 0.5
+                guard let old = earlier[app.id] else { continue }
+                next.apps[index].cpu = Self.ease(old.cpu, app.cpu)
+                next.apps[index].disk = Throughput(incoming: Self.ease(old.disk.incoming, app.disk.incoming), outgoing: Self.ease(old.disk.outgoing, app.disk.outgoing))
             }
             list = next
         }
@@ -116,6 +122,8 @@ final class SystemMonitor {
     var pinned: String?
     /// Terisi selama dashboard menampilkan masa lalu.
     var replay: Replay?
+    /// Aplikasi yang riwayat 24 jamnya sedang dibuka.
+    var detail: AppUsage?
 
     var interval: Double = UserDefaults.standard.object(forKey: "interval") as? Double ?? 2 {
         didSet {
@@ -131,6 +139,11 @@ final class SystemMonitor {
     @ObservationIgnored private var recorder = HistoryRecorder()
     @ObservationIgnored private var watch = MemoryWatch()
     @ObservationIgnored private var loop: Task<Void, Never>?
+
+    func showDetail(_ app: AppUsage) {
+        pinned = app.id
+        detail = app
+    }
 
     init() {
         restart()
@@ -158,14 +171,11 @@ final class SystemMonitor {
     /// Selama jendela tertutup daftar aplikasi tidak dibaca. Tanpa ini, isinya sempat menunjuk aplikasi yang tadi sibuk.
     private func refreshApps() {
         Task {
-            var list = await sampler.freshApps()
             // Rata-ratanya dimulai lagi dari pembacaan ini.
-            for index in list.apps.indices {
-                list.apps[index].trend = list.apps[index].cpu
-                list.apps[index].diskTrend = list.apps[index].disk.incoming + list.apps[index].disk.outgoing
-            }
+            let list = await sampler.freshApps()
             buffer.list = list
-            if !visible.isEmpty { frame.list = list }
+            buffer.steadyCPU = buffer.now.cpu.total
+            if !visible.isEmpty { (frame.list, frame.steadyCPU) = (list, buffer.steadyCPU) }
         }
     }
 

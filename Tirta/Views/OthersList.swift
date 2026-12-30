@@ -6,6 +6,7 @@ struct OthersList: View {
     var tank: Tank.Kind
     var layer: TankLayer
     var onSelect: (String) -> Void
+    var onDetail: (AppUsage) -> Void
     /// Urutan ditahan selama kursor ada di daftar, supaya baris tidak pindah saat mau diklik.
     @State private var held: [String]?
 
@@ -28,7 +29,7 @@ struct OthersList: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(apps) { app in
-                        OthersRow(app: app, isCPU: isCPU, share: most > 0 ? value(app, isCPU) / most : 0) { onSelect(app.id) }
+                        OthersRow(app: app, isCPU: isCPU, share: most > 0 ? value(app, isCPU) / most : 0) { onSelect(app.id) } onDetail: { onDetail(app) }
                     }
                 }
                 .padding(.vertical, 6).padding(.horizontal, 8)
@@ -61,6 +62,7 @@ private struct OthersRow: View {
     /// Dibanding yang terbesar di daftar, 0...1.
     var share: Double
     var onSelect: () -> Void
+    var onDetail: () -> Void
     @State private var pointed = false
 
     var body: some View {
@@ -94,7 +96,7 @@ private struct OthersRow: View {
         }
         .buttonStyle(.plain)
         .onHover { pointed = $0 }
-        .appMenu(app.name, app.path)
+        .appMenu(app, onDetail: onDetail)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(app.name), \(cpu) CPU, \(memory) " + say("memori", "memory"))
         .accessibilityAddTraits(.isButton)

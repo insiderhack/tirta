@@ -10,6 +10,7 @@ final class Replay {
     /// nil selama masih dibaca dari disk.
     private(set) var archive: HistoryStore.Archive?
     private(set) var frame = Frame()
+    private(set) var episodes: [Episode] = []
     private(set) var index = 0
     private(set) var isPlaying = false
     /// Ujung kanan garis waktu: saat putar ulang dibuka.
@@ -20,10 +21,14 @@ final class Replay {
 
     @ObservationIgnored private var player: Task<Void, Never>?
 
-    init(_ store: HistoryStore = .shared) {
+    /// `time` = waktu yang langsung ditampilkan; nil berarti yang terbaru.
+    init(_ store: HistoryStore = .shared, at time: Double? = nil) {
         Task {
-            archive = await store.load()
+            let loaded = await store.load()
+            archive = loaded
             show(moments.count - 1, continues: false)
+            if let time { select(time) }
+            episodes = await Task.detached { Episode.find(loaded) }.value
         }
     }
 
@@ -38,6 +43,11 @@ final class Replay {
         }
         if low > 0, time - moments[low - 1].t < moments[low].t - time { low -= 1 }
         if low != index { show(low, continues: false) }
+    }
+
+    func open(_ episode: Episode) {
+        pause()
+        show(episode.worst, continues: false)
     }
 
     func move(_ steps: Int) {
@@ -89,6 +99,7 @@ final class Replay {
 
         var frame = Frame()
         frame.cpu = run.map(\.cpu)
+        frame.steadyCPU = moments[index].cpu
         frame.load = run.map(\.usage.load)
         frame.swapOut = run.map { $0.swapping?.last ?? 0 }
         frame.gpu = run.map { $0.gpu ?? 0 }
@@ -110,8 +121,8 @@ final class Replay {
         frame.list.apps = moment.apps.map { app in
             let name = archive.names[app.i]
             let disk = app.d.flatMap { $0.count == 2 ? Throughput(incoming: $0[0], outgoing: $0[1]) : nil } ?? .init()
-            return AppUsage(id: name.id, name: name.name, path: name.path, cpu: app.c, trend: app.c, memory: app.m,
-                            disk: disk, diskTrend: disk.incoming + disk.outgoing, processes: app.p)
+            return AppUsage(id: name.id, name: name.name, path: name.path, cpu: app.c, memory: app.m,
+                            disk: disk, processes: app.p)
         }
         var watch = MemoryWatch()
         var past = index
@@ -119,7 +130,7 @@ final class Replay {
         for earlier in moments[past...index] { watch.add(earlier, archive.names) }
         frame.rise = watch.rise
         if let rest = moment.rest, rest.count == 3 {
-            frame.list.rest = AppUsage(id: "#rest", name: "", cpu: rest[0], trend: rest[0], memory: UInt64(max(rest[1], 0)), processes: Int(rest[2]))
+            frame.list.rest = AppUsage(id: "#rest", name: "", cpu: rest[0], memory: UInt64(max(rest[1], 0)), processes: Int(rest[2]))
         }
         return frame
     }

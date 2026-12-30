@@ -49,10 +49,18 @@ struct MemoryWatch {
             // Mundur selama setiap langkah sebelumnya tidak lebih tinggi; sedikit goyah dibiarkan.
             var first = track.lows.count - 1
             while first > 0, track.lows[first - 1].memory <= track.lows[first].memory + track.lows[first].memory / 50 { first -= 1 }
+            guard end.memory > track.lows[first].memory else { return nil }
+            // Bagian yang masih datar di awal bukan bagian dari kenaikannya.
+            let whole = Double(end.memory - track.lows[first].memory)
+            func step(_ index: Int) -> Double { Double(track.lows[index].memory) - Double(track.lows[index - 1].memory) }
+            while first < track.lows.count - 1, step(first + 1) < whole * 0.03 { first += 1 }
             let run = track.lows[first...]
             guard run.count >= Self.least, let start = run.first, end.memory > start.memory else { return nil }
             let growth = end.memory - start.memory
             guard growth >= max(Self.bytes, start.memory / 2) else { return nil }
+            // Lonjakan kerja naik dalam satu atau dua langkah; kebocoran terbagi di banyak langkah.
+            let steps = (first + 1..<track.lows.count).map(step)
+            guard steps.max()! <= Double(growth) * 0.4, steps.filter({ $0 > Double(growth) * 0.03 }).count * 2 >= steps.count else { return nil }
             // Naik sekali lalu diam bukan kebocoran: setengah jam terakhir harus masih ikut naik.
             let recent = run[run.index(run.endIndex, offsetBy: -4)].memory
             guard end.memory > recent, Double(end.memory - recent) > Double(growth) * 0.08 else { return nil }

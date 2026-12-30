@@ -15,13 +15,13 @@
 ![Swift](https://img.shields.io/badge/SwiftUI%20%2B%20Metal-F47230?logo=swift&logoColor=white)
 ![Tanpa library luar](https://img.shields.io/badge/library%20luar-0-00B894)
 
+**Bahasa Indonesia** | [English](README.en.md)
+
 <img src="docs/demo.gif" width="700" alt="Demo Tirta: air mengalir ke tangki CPU dan memori saat Xcode sibuk, lalu mengalir ke panel di bawahnya dan berakhir di pusaran">
 
 <sub>Gambar di halaman ini memakai data contoh.</sub>
 
 </div>
-
-> **English:** Tirta is a native macOS system monitor that shows CPU, memory, swap, GPU and storage as tanks of water, with each layer being one of your apps. Pipes fill the tanks when usage rises and drain them when it falls. Built with SwiftUI and Metal, no dependencies, MIT licensed. Scrub back through the last 24 hours, stored only on your Mac. The interface is available in English and Indonesian.
 
 ## Kenapa berbeda
 
@@ -30,6 +30,8 @@ Kebanyakan monitor sistem memberi Anda angka, lalu Anda sendiri yang mencari pen
 - 🫧 **Tangki berisi aplikasi.** Setiap lapisan air adalah satu aplikasi. Puluhan proses Safari digabung menjadi satu "Safari".
 - 🚰 **Pipa dari hulu ke hilir.** Air masuk dari chip, mengisi tangki, mengalir ke panel yang berhubungan, dan berakhir di pusaran.
 - ⏪ **Putar ulang 24 jam.** Geser garis waktu untuk melihat aplikasi mana yang membuat Mac sibuk tadi malam. Datanya hanya ada di Mac Anda.
+- 🚩 **Momen penting.** Tirta menandai kejadian yang layak dilihat, misalnya *"Xcode memakai 62% CPU, selama 12 menit"*. Klik untuk melompat ke sana.
+- 🔎 **Riwayat satu aplikasi.** Lihat CPU, memori, dan disk satu aplikasi selama 24 jam. Klik kanan namanya, lalu pilih **Riwayat 24 jam**.
 - 🛑 **Tutup dari sini.** Klik aplikasi yang berat, lalu tutup dari Tirta. Selalu bertanya dulu.
 - 🌐 **Jaringan dan disk yang hidup.** Air di pipanya bergerak sesuai arah dan derasnya data, dan panel Disk menyebut aplikasi yang paling banyak memakainya.
 - 📈 **Memori yang terus naik ketahuan.** Tirta memberi tahu kalau memori satu aplikasi naik terus berjam-jam, atau saat macOS sibuk memindahkan memori ke disk.
@@ -38,10 +40,9 @@ Kebanyakan monitor sistem memberi Anda angka, lalu Anda sendiri yang mencari pen
 - 🔔 **Notifikasi seperlunya.** Hanya saat memori hampir habis atau Mac kepanasan, dan mati sampai Anda menyalakannya.
 - 🌡️ **Suhu dan kipas.** Tampil hanya kalau Mac Anda melaporkannya. Tirta hanya membaca, tidak mengatur kipas.
 - 🔋 **Baterai dan daya.** MacBook menampilkan isi baterai dan watt yang terpakai; Mac tanpa baterai langsung wattnya.
-- 👆 **Bisa diklik.** Klik lapisan untuk menyorot aplikasinya, atau **Aplikasi lain** untuk melihat semua isinya.
 - 🫧 **Fisika sungguhan.** Gelembung, riak, pancuran, dan arus pipa mengikuti rumus aliran air, hanya diperlambat.
 - 🔢 **Angka yang terisi air.** Tinggi air di dalam angka mengikuti nilainya.
-- 🎯 **Klik untuk menyorot.** Pilih satu aplikasi dan lihat jejaknya di CPU dan memori sekaligus.
+- 🎯 **Klik untuk menyorot.** Pilih satu aplikasi untuk melihat jejaknya di CPU dan memori sekaligus, atau **Aplikasi lain** untuk melihat semua isinya.
 - 🗣️ **Indonesia dan Inggris.** Mengikuti bahasa Mac, atau pilih sendiri di Pengaturan.
 - 🌗 **Terang dan gelap.** Mengikuti tampilan macOS atau pilihan Anda, dengan warna utama yang diuji untuk buta warna.
 - 🪶 **Berhenti saat tidak dilihat.** Animasi mati total ketika jendelanya ditutup.
@@ -79,8 +80,21 @@ Kebanyakan monitor sistem memberi Anda angka, lalu Anda sendiri yang mencari pen
 
 <img src="docs/replay.png" alt="Dashboard menampilkan keadaan pagi tadi, dengan garis waktu 24 jam di atasnya">
 
+<table>
+<tr>
+<td width="50%"><img src="docs/moments.png" alt="Daftar momen penting, masing-masing dengan waktu dan lamanya"></td>
+<td><img src="docs/app-history.png" alt="Grafik CPU, memori, dan disk Xcode selama 24 jam"></td>
+</tr>
+<tr>
+<td align="center"><sub>Momen penting</sub></td>
+<td align="center"><sub>Riwayat satu aplikasi</sub></td>
+</tr>
+</table>
+
 Klik **Putar ulang**, lalu geser garis waktunya atau tekan tombol putar. Bagian jingga berarti Mac sedang sibuk, dan bagian kosong berarti Tirta tidak berjalan.
 
+- **Momen penting** muncul di tombol bertanda bendera: CPU sibuk lebih dari satu menit, memori hampir habis, memori dipindah ke disk, Mac kepanasan, atau memori satu aplikasi yang terus naik. Paling banyak 12, dan yang gawat didahulukan.
+- **Riwayat satu aplikasi** terbuka dari klik kanan pada namanya. Klik grafiknya untuk melihat seluruh Mac pada waktu itu.
 - Tirta mencatat rata-rata setiap 10 detik: pemakaian, sensor, dan nama aplikasi yang paling banyak memakai CPU, memori, dan disk.
 - Catatannya disimpan di `~/Library/Application Support/io.github.insiderhack.Tirta/History`, sekitar 5-10 MB. Tidak dikirim ke mana pun, dan yang lewat 24 jam terhapus sendiri.
 - Bisa dimatikan di **Pengaturan**; riwayat yang ada langsung dihapus.
@@ -124,8 +138,8 @@ Diukur di iMac Intel Core i5-10500T (12 thread), diperbarui tiap 2 detik:
 
 | Kondisi | Pemakaian |
 | --- | --- |
-| Dashboard terbuka | sekitar 12% dari **satu** thread, atau 1% dari seluruh CPU |
-| Dashboard ditutup | sekitar 0,7% dari satu thread, termasuk mencatat riwayat |
+| Dashboard terbuka | 12-18% dari **satu** thread, atau 1-1,5% dari seluruh CPU |
+| Dashboard ditutup | sekitar 0,8% dari satu thread, termasuk mencatat riwayat |
 | Memori | 50-70 MB |
 
 ## Di balik layar
@@ -154,6 +168,8 @@ flowchart LR
 | `Flow/Plumbing.swift` | Jalur pipa dari tangki sampai pusaran |
 | `Views/Liquid.swift` | Kaca dan air yang dipakai semua gambar Metal |
 | `History/` | Catatan 24 jam dan putar ulang |
+| `History/Episode.swift` | Mencari momen penting |
+| `History/AppTrace.swift` | Riwayat satu aplikasi |
 | `Preferences.swift` | Bahasa, tampilan, dan buka saat login |
 | `Alerts.swift` | Notifikasi saat gawat |
 | `AppCloser.swift` | Menutup aplikasi, dengan bertanya dulu |
@@ -176,14 +192,20 @@ File baru di folder `Tirta/` otomatis masuk ke project.
 - **Persen CPU dihitung dari seluruh Mac.** Activity Monitor menghitung per thread, jadi angkanya di sana lebih besar.
 - **Proses di luar akun Anda digabung sebagai "Sistem"**, karena rinciannya butuh hak admin.
 - **Tidak bisa masuk Mac App Store.** App Sandbox dimatikan supaya proses lain bisa dibaca, dan pengelompokan per aplikasi memakai fungsi macOS yang tidak didokumentasikan.
-- **Suhu dan kecepatan kipas belum ada.**
+- **Sensor di Apple Silicon belum teruji.** Suhu, kipas, daya, dan baterai hanya tampil kalau Mac melaporkannya.
 
 ## Ikut membantu
 
-Laporan masalah dan pull request dipersilakan. Yang paling dibutuhkan saat ini: hasil uji di Mac lain, serta suhu dan kipas.
+Laporan masalah dan pull request dipersilakan. Yang paling dibutuhkan saat ini: hasil uji di Mac lain, terutama Apple Silicon.
+
+## Pembuat
+
+Halo, saya **Muhammad Rizki Perdana Putra** ([@insiderhack](https://github.com/insiderhack)), developer dari Indonesia yang cinta Indonesia. 🇮🇩
+
+Karena itu Tirta memakai nama dari bahasa kita sendiri, dan bahasa Indonesia adalah bahasa pertamanya, bukan sekadar terjemahan.
 
 ## Lisensi
 
 [MIT](LICENSE) © 2026 Muhammad Rizki Perdana Putra. Semua data dibaca di Mac Anda dan tidak dikirim ke mana pun.
 
-<sub>*Tirta* berarti air, dari bahasa Sanskerta.</sub>
+<sub>*Tirta* berarti air, dari bahasa Sanskerta. Dibuat dengan cinta di Indonesia. 🇮🇩</sub>

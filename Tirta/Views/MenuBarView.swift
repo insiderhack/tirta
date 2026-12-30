@@ -111,7 +111,7 @@ struct MenuBarView: View {
     }
 
     private func apps(_ all: [AppUsage], _ suspect: String?) -> some View {
-        let top = all.sorted { $0.trend > $1.trend }.prefix(4)
+        let top = all.sorted { $0.cpu > $1.cpu }.prefix(4)
         let most = max(top.map(\.cpu).max() ?? 0, 0.0001)
         return VStack(alignment: .leading, spacing: 3) {
             Text(say("Paling banyak bekerja", "Working hardest")).font(Lettering.title(11.5)).padding(.bottom, 2)
@@ -120,6 +120,9 @@ struct MenuBarView: View {
                     MiniAppRow(app: app, share: app.cpu / most, isSuspect: app.id == suspect) {
                         monitor.pinned = app.id
                         showDashboard()
+                    } onDetail: {
+                        showDashboard()
+                        monitor.showDetail(app)
                     }
                 }
             }
@@ -167,6 +170,7 @@ private struct MiniAppRow: View {
     var share: Double
     var isSuspect: Bool
     var onSelect: () -> Void
+    var onDetail: () -> Void
     @State private var pointed = false
 
     var body: some View {
@@ -194,7 +198,7 @@ private struct MiniAppRow: View {
         }
         .buttonStyle(.plain)
         .onHover { pointed = $0 }
-        .appMenu(app.name, app.path)
+        .appMenu(app, onDetail: onDetail)
         .help(say("Sorot \(app.name) di dashboard", "Highlight \(app.name) in the dashboard"))
     }
 }

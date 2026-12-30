@@ -18,14 +18,14 @@ struct Plate: View {
         let (value, unit) = isDegree ? (String(amount.dropLast()), "°") : Lettering.split(amount)
         let hangs = isDegree || unit == "%"
         // Di jendela kecil, papan yang sempit mengutamakan namanya.
-        let isWide = rect.width > 110
+        let isWide = rect.width > 96
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
                 if isWide {
                     Image(systemName: symbol).font(.system(size: 10.5, weight: .medium)).foregroundStyle(Theme.quiet.color)
                 }
                 Text(name).font(isWide ? Lettering.title(12) : .system(size: 11.5, weight: .bold))
-                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(isIdle ? Theme.quiet.color : Theme.ink.color)
             .frame(height: 13)
@@ -44,7 +44,7 @@ struct Plate: View {
                 .lineLimit(1).minimumScaleFactor(0.8)
                 .frame(height: 13)
         }
-        .padding(.horizontal, isWide ? 11 : 8)
+        .padding(.horizontal, isWide ? 11 : 7)
         .frame(width: rect.width, height: rect.height, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)

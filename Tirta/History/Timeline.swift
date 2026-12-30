@@ -5,6 +5,7 @@ struct Timeline: View {
     static let height: CGFloat = 74
     var replay: Replay
     var onClose: () -> Void
+    @State private var showsEpisodes = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
@@ -27,6 +28,18 @@ struct Timeline: View {
                     .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
             } else {
                 track
+            }
+            if !replay.episodes.isEmpty {
+                Button { showsEpisodes.toggle() } label: {
+                    Label(say("\(replay.episodes.count) momen", replay.episodes.count == 1 ? "1 moment" : "\(replay.episodes.count) moments"), systemImage: "flag.fill")
+                        .font(.system(size: 12.5, weight: .semibold)).padding(.horizontal, 14).frame(height: 38)
+                        .background(Theme.glass.color, in: Capsule())
+                        .overlay { Capsule().strokeBorder(Theme.grid.color) }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help(say("Kejadian penting dalam 24 jam terakhir. Klik satu untuk melompat ke sana.", "Notable moments in the last 24 hours. Click one to jump there."))
+                .popover(isPresented: $showsEpisodes, arrowEdge: .bottom) { EpisodeList(replay: replay) }
             }
             Button(action: onClose) {
                 Text(say("Kembali ke sekarang", "Back to now")).font(.system(size: 12.5, weight: .semibold))
@@ -51,10 +64,7 @@ struct Timeline: View {
                     .background(Theme.glass.color.opacity(0.7), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                     .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                     .overlay { RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Theme.grid.color) }
-                ForEach(hours(width), id: \.x) { mark in
-                    Text(mark.text).font(.system(size: 10)).monospacedDigit().foregroundStyle(Theme.quiet.color)
-                        .fixedSize().position(x: mark.x, y: 47)
-                }
+                HourMarks(start: replay.start, end: replay.end).frame(height: 12).offset(y: 41)
                 if let moment = replay.moment {
                     Capsule().fill(Theme.ink.color).frame(width: 3, height: 46)
                         .overlay { Capsule().stroke(Theme.surface.color, lineWidth: 1.5) }
@@ -71,20 +81,50 @@ struct Timeline: View {
     }
 
     private func x(_ time: Double, _ width: CGFloat) -> CGFloat { CGFloat((time - replay.start) / HistoryStore.span) * width }
+}
 
-    /// Tanda setiap tiga jam pada jam bulat setempat; yang terlalu dekat tepi tidak ditulis.
-    private func hours(_ width: CGFloat) -> [(x: CGFloat, text: String)] {
-        let calendar = Calendar.current
-        var time = calendar.dateInterval(of: .hour, for: Date(timeIntervalSince1970: replay.start))?.end ?? .now
-        var marks: [(CGFloat, String)] = []
-        while time.timeIntervalSince1970 < replay.end {
-            if calendar.component(.hour, from: time) % 3 == 0 {
-                let place = x(time.timeIntervalSince1970, width)
-                if place > 18, place < width - 18 { marks.append((place, Format.clock(time.timeIntervalSince1970))) }
-            }
-            time += 3600
+/// Daftar momen penting. Tetap terbuka setelah satu dipilih, supaya bisa dilihat satu per satu.
+struct EpisodeList: View {
+    var replay: Replay
+
+    var body: some View {
+        // Paling banyak `Episode.limit` baris, jadi tidak perlu digulir.
+        VStack(alignment: .leading, spacing: 2) {
+            Text(say("Momen penting", "Notable moments")).font(Lettering.title(14)).padding(.horizontal, 10).padding(.bottom, 6)
+            ForEach(replay.episodes) { episode in EpisodeRow(episode: episode, isOpen: replay.index == episode.worst) { replay.open(episode) } }
         }
-        return marks
+        .padding(.horizontal, 8).padding(.vertical, 14)
+        .frame(width: 430)
+        .foregroundStyle(Theme.ink.color)
+        .background(Theme.surface.color)
+    }
+}
+
+private struct EpisodeRow: View {
+    static let height: CGFloat = 42
+    var episode: Episode
+    var isOpen: Bool
+    var onSelect: () -> Void
+    @State private var pointed = false
+
+    var body: some View {
+        Button(action: onSelect) {
+            HStack(spacing: 10) {
+                Image(systemName: episode.symbol).font(.system(size: 14)).frame(width: 20)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(episode.title).font(.system(size: 12.5, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                    Text(Format.moment(episode.start) + say(", selama ", ", for ") + Format.duration(episode.seconds))
+                        .font(.system(size: 11)).monospacedDigit().foregroundStyle(Theme.quiet.color)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10).frame(height: Self.height)
+            .background { RoundedRectangle(cornerRadius: 8).fill(Theme.focus.color.opacity(isOpen ? 0.2 : pointed ? 0.1 : 0)) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { pointed = $0 }
+        .accessibilityAddTraits(isOpen ? .isSelected : [])
     }
 }
 
@@ -120,6 +160,11 @@ private struct TimelineChart: View, Equatable {
 }
 
 extension Format {
+    static func duration(_ seconds: Double) -> String {
+        if seconds >= 5400 { return hours(seconds) }
+        let minutes = Int((seconds / 60).rounded())
+        return minutes < 1 ? say("\(Int(seconds)) detik", "\(Int(seconds)) seconds") : say("\(minutes) menit", minutes == 1 ? "1 minute" : "\(minutes) minutes")
+    }
     static func clock(_ time: Double) -> String {
         Date(timeIntervalSince1970: time).formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(Preferences.shared.locale))
     }

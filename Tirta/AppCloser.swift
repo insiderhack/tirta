@@ -55,8 +55,10 @@ enum AppCloser {
 
 extension View {
     /// Menu klik kanan untuk satu aplikasi.
-    func appMenu(_ name: String, _ path: String?) -> some View {
-        contextMenu {
+    func appMenu(_ app: AppUsage, onDetail: @escaping () -> Void) -> some View {
+        let (name, path) = (app.name, app.path)
+        return contextMenu {
+            Button(say("Riwayat 24 jam", "24-hour history")) { onDetail() }
             if AppCloser.canClose(path) { Button(say("Tutup \(name)…", "Quit \(name)…")) { AppCloser.confirm(name, path) } }
             if let path {
                 Button(say("Tampilkan di Finder", "Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }

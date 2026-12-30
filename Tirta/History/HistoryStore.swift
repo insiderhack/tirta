@@ -178,7 +178,7 @@ actor HistoryStore {
 /// Mengumpulkan pembacaan menjadi satu catatan setiap 10 detik.
 struct HistoryRecorder {
     /// Aplikasi yang disimpan per catatan: yang paling sibuk dan yang memorinya terbesar.
-    private static let kept = 6
+    private static let kept = 10
     private var sums: Snapshot?
     private var count = 0.0
     private var apps: [String: AppUsage] = [:]

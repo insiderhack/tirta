@@ -15,7 +15,7 @@ struct Verdict {
 
     init(_ frame: Frame) {
         let now = frame.now
-        let busiest = frame.list.apps.max { $0.trend < $1.trend }
+        let busiest = frame.list.apps.max { $0.cpu < $1.cpu }
         let largest = frame.list.apps.max { $0.memory < $1.memory }
         suspect = busiest
 
@@ -24,7 +24,7 @@ struct Verdict {
             return
         }
         // Hanya menyebut nama bila satu aplikasi memang memakai porsi besar.
-        let cause = busiest.flatMap { $0.trend > frame.recentCPU * 0.35 ? say(", terutama karena \($0.name)", ", mostly because of \($0.name)") : nil } ?? ""
+        let cause = busiest.flatMap { $0.cpu > frame.recentCPU * 0.35 ? say(", terutama karena \($0.name)", ", mostly because of \($0.name)") : nil } ?? ""
 
         if now.memory.pressure != .normal {
             title = say("Memori hampir habis", "Memory is almost full") + (largest.map { say(", terbesar dipakai \($0.name)", ", mostly used by \($0.name)") } ?? "")
