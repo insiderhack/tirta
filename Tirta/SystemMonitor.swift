@@ -80,6 +80,18 @@ struct Frame {
 
     private static func ease(_ old: Double, _ new: Double) -> Double { old + (new - old) * 0.5 }
 
+    /// Untuk ditampilkan: CPU per aplikasi disesuaikan dengan CPU saat ini, supaya rinciannya selalu berjumlah sama dengan angka
+    /// besarnya. Urutan dan perbandingan antaraplikasi tetap dari nilai yang dilandaikan, jadi tidak ikut melompat.
+    var matched: Frame {
+        var frame = self
+        let whole = max(steadyCPU, list.apps.reduce(0) { $0 + $1.cpu })
+        guard whole > 0 else { return frame }
+        // Tidak pernah sampai nol, supaya urutannya tetap ada saat CPU sesaat diam.
+        let scale = max(now.cpu.total, 0.0005) / whole
+        for index in frame.list.apps.indices { frame.list.apps[index].cpu *= scale }
+        return frame
+    }
+
     mutating func append(_ snapshot: Snapshot) {
         func push<T>(_ value: T, to history: inout [T]) {
             if history.count >= Self.capacity { history.removeFirst() }
@@ -253,8 +265,11 @@ final class SystemMonitor {
     }
 
     private func publish() {
-        frame = buffer
-        verdict = hold.update(Verdict(buffer), buffer.list.apps)
+        frame = buffer.matched
+        // Kesimpulannya dari nilai yang dilandaikan, tetapi angka yang disebut sama dengan yang ada di tangki.
+        var next = hold.update(Verdict(buffer), buffer.list.apps)
+        if let suspect = next.suspect { next.suspect = frame.list.apps.first { $0.id == suspect.id } ?? suspect }
+        verdict = next
     }
 
     /// Dipanggil tiap pembacaan, dan segera setelah pilihannya diganti di Pengaturan.
@@ -266,7 +281,7 @@ final class SystemMonitor {
     /// Dipanggil tiap pembacaan, dan segera setelah isinya diganti.
     func updateMini() {
         let chosen = miniChoices.filter(Preferences.shared.miniItems.contains)
-        let reading = MiniReading(buffer, items: chosen.isEmpty ? [.cpu] : chosen)
+        let reading = MiniReading(buffer.matched, items: chosen.isEmpty ? [.cpu] : chosen)
         if reading != mini { mini = reading }
     }
 

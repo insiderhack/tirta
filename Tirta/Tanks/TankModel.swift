@@ -55,10 +55,8 @@ struct Tank: Identifiable {
     static func all(_ frame: Frame, focus: String?) -> [Tank] {
         let now = frame.now
         let total = Double(max(now.memory.total, 1))
-        var cpu = layers(frame.list, used: frame.steadyCPU, focus: focus, rank: \.cpu,
+        let cpu = layers(frame.list, used: now.cpu.total, focus: focus, rank: \.cpu,
                          share: \.cpu, amount: { Format.percent($0.cpu) }, format: Format.percent)
-        // Isinya dilandaikan, tetapi permukaannya tetap mengikuti angka CPU saat ini.
-        if frame.steadyCPU > 0 { for index in cpu.indices { cpu[index].fraction *= now.cpu.total / frame.steadyCPU } }
         let memory = layers(frame.list, used: now.memory.fraction, focus: focus, rank: { Double($0.memory) },
                             share: { Double($0.memory) / total }, amount: { Format.memory($0.memory) },
                             format: { Format.memory(UInt64(max($0, 0) * total)) })

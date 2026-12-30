@@ -121,7 +121,6 @@ final class Replay {
 
         var frame = Frame()
         frame.cpu = run.map(\.cpu)
-        frame.steadyCPU = moments[index].cpu
         frame.load = run.map(\.usage.load)
         frame.swapOut = run.map { $0.swapping?.last ?? 0 }
         frame.gpu = run.map { $0.gpu ?? 0 }
