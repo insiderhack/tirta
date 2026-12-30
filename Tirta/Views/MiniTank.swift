@@ -106,6 +106,8 @@ final class MiniTankView: NSView {
             motion.duration = seconds
             motion.repeatCount = .infinity
             motion.isRemovedOnCompletion = false
+            // Riaknya pelan, jadi 30 gambar per detik cukup dan layar tidak perlu disusun ulang 60 kali.
+            motion.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 30)
             part.add(motion, forKey: "ripple")
         }
     }

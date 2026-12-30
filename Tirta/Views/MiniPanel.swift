@@ -80,7 +80,8 @@ struct MiniView: View {
             MiniCanvas(plan: plan, reading: reading).allowsHitTesting(false)
             ForEach(plan.slots) { slot in
                 text(slot.kind, reading, isRow: plan.shape == .row).fixedSize().frostHalo()
-                    .frame(width: plan.size.width - 2 * slot.x, alignment: slot.trailing ? .trailing : .leading)
+                    // Hanya yang rata kanan butuh lebar; di tempat lain lebarnya bisa menjadi negatif.
+                    .frame(width: slot.trailing ? plan.size.width - 2 * slot.x : nil, alignment: .trailing)
                     .offset(x: slot.x, y: slot.y)
             }
         }

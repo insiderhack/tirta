@@ -31,17 +31,16 @@ struct Sketch {
     }
 
     /// Bidang di antara dua garis yang titiknya berpasangan. Warnanya boleh berbeda di tiap titik dan memudar ke `lower`.
-    mutating func band(_ upper: [Point], _ lower: [Point], _ paint: (Int) -> Paint, fadingTo end: Paint? = nil) {
+    mutating func band(_ upper: [Point], _ lower: [Point], _ paint: (Int) -> Paint, fadingTo end: ((Int) -> Paint)? = nil) {
         guard upper.count > 1 else { return }
-        var ink = Self.ink(paint(0))
-        let faded = end.map(Self.ink)
+        var ink = Self.ink(paint(0)), low = end.map { Self.ink($0(0)) } ?? ink
         for index in 1..<upper.count {
-            let next = Self.ink(paint(index))
+            let next = Self.ink(paint(index)), nextLow = end.map { Self.ink($0(index)) } ?? next
             let a = Vertex(at: upper[index - 1], color: ink), b = Vertex(at: upper[index], color: next)
-            let c = Vertex(at: lower[index - 1], color: faded ?? ink), d = Vertex(at: lower[index], color: faded ?? next)
+            let c = Vertex(at: lower[index - 1], color: low), d = Vertex(at: lower[index], color: nextLow)
             triangle(a, b, c)
             triangle(b, d, c)
-            ink = next
+            (ink, low) = (next, nextLow)
         }
     }
 
@@ -52,6 +51,14 @@ struct Sketch {
             triangle(Vertex(at: upper[index - 1], color: ink), b, c)
             triangle(b, Vertex(at: lower[index], color: ink), c)
         }
+    }
+
+    /// Seutas garis tegak-datar dari satu titik ke titik berikutnya; tebal dan warnanya boleh berubah di sepanjang jalan.
+    mutating func strand(_ a: Point, _ thickA: Float, _ paintA: Paint, _ b: Point, _ thickB: Float, _ paintB: Paint) {
+        let one = Self.ink(paintA), two = Self.ink(paintB)
+        let right = Vertex(at: Point(b.x, b.y - thickB), color: two), low = Vertex(at: Point(a.x, a.y + thickA), color: one)
+        triangle(Vertex(at: Point(a.x, a.y - thickA), color: one), right, low)
+        triangle(right, Vertex(at: Point(b.x, b.y + thickB), color: two), low)
     }
 
     mutating func box(_ x: Float, _ y: Float, _ width: Float, _ height: Float, _ paint: Paint) {
@@ -108,8 +115,20 @@ struct Sketch {
         disc(center, Point(radius, radius), paint, edge: edge, sides: sides)
     }
 
+    private static let compass: [Point] = (0..<12).map { step in
+        let angle = Float(step) * Float.pi / 6
+        return Point(cos(angle), sin(angle))
+    }
     mutating func ring(_ center: Point, _ radius: Float, _ width: Float, _ paint: Paint) {
-        line((0..<12).map { center + Point(cos(Float($0) * .pi / 6), sin(Float($0) * .pi / 6)) * radius }, width, closed: true, paint)
+        let ink = Self.ink(paint)
+        func rim(_ way: Point, _ size: Float) -> Vertex { Vertex(at: center + way * size, color: ink) }
+        var last = Self.compass[11]
+        for way in Self.compass {
+            let a = rim(last, radius + width / 2), b = rim(way, radius + width / 2), c = rim(last, radius - width / 2)
+            triangle(a, b, c)
+            triangle(b, rim(way, radius - width / 2), c)
+            last = way
+        }
     }
 
     /// Kotak dengan sudut terpotong 45°.

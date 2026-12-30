@@ -78,45 +78,69 @@ enum MiniArt {
 
     /// Bagian pipa yang terisi. Pipa yang lebih lebar terisi lebih rendah untuk aliran yang sama.
     private static func filled(_ flow: Float, _ height: Float) -> Float {
-        flow < 0.004 ? 0 : min(max((0.26 + 0.72 * pow(flow, 0.8)) * pow(6 / max(height, 0.1), 0.35), 0), 0.94) * height
+        simd_smoothstep(0, 0.02, flow) * min(max((0.26 + 0.72 * pow(flow, 0.8)) * pow(6 / max(height, 0.1), 0.35), 0), 0.94) * height
     }
-    private static func jet(_ flow: Float) -> Float { flow < 0.004 ? 0 : (MiniPlan.mouth - 1) * min(1, 0.2 + 0.75 * pow(flow, 0.7)) }
+    /// Seberapa jingga airnya. Peralihannya pendek: warnanya berganti lewat batas yang ikut hanyut, bukan memudar jadi kelabu.
+    private static func warmth(_ flow: SIMD2<Float>) -> Float { flow.x > 0 ? simd_smoothstep(0.4, 0.6, flow.y / flow.x) : 0 }
+    private static func jet(_ flow: Float) -> Float { simd_smoothstep(0, 0.02, flow) * (MiniPlan.mouth - 1) * min(1, 0.2 + 0.75 * pow(flow, 0.7)) }
 
     /// Air mengendap di dasar pipa, melandai ke hilir, lalu menyempit saat jatuh.
     private static func stream(_ sketch: inout Sketch, _ plan: MiniPlan, _ water: MiniWater, _ index: Int, _ isSupply: Bool, _ look: Look, _ time: Float) {
         let pipe = isSupply ? plan.supply[index] : plan.drain[index], belt = isSupply ? water.supply[index] : water.drain[index]
         let start = pipe.xs[0], lag = isSupply ? water.fraction : water.drainFraction(index), forward: Float = isSupply ? 1 : -1
+        // Sel pertama pipa lebar baru penuh setelah beberapa langkah, jadi yang digambar mulai dari sel yang sudah penuh.
+        let ahead: Float = isSupply ? 0 : water.slowness[index] > 1 ? 2 : 1
         func flow(_ x: Float) -> SIMD2<Float> {
-            func at(_ x: Float) -> SIMD2<Float> { belt.at((isSupply ? x - start : pipe.center - x) / MiniWater.cell - lag + (isSupply ? 0 : 1)) }
+            func at(_ x: Float) -> SIMD2<Float> { belt.at((isSupply ? x - start : pipe.center - x) / MiniWater.cell - lag + ahead) }
             return (at(x - 2) + 2 * at(x) + at(x + 2)) / 4
         }
         var surface: [Point] = [], middle: [Point] = [], bed: [Point] = [], heat: [Float] = []
+        let count = pipe.xs.count
+        surface.reserveCapacity(count)
+        middle.reserveCapacity(count)
+        bed.reserveCapacity(count)
+        heat.reserveCapacity(count)
         for (at, x) in pipe.xs.enumerated() {
             let part = flow(x), total = isSupply ? part.x : part.x + part.y, floor = pipe.bottom[at], roof = pipe.top[at]
             let depth = filled(total, floor - roof), phase = forward * time
-            let wave = depth > 0 ? 0.42 * sin(x * 0.24 - phase * 6 + Float(index)) + 0.2 * sin(x * 0.51 - phase * 9) : 0
+            let seed = Float(index) * 2.1 + (isSupply ? 0 : 1)
+            // Alun panjang yang pelan dan riak pendek yang lebih cepat. Air dangkal tidak bisa beralun tinggi.
+            let wave = min(depth / 3.5, 1) * (0.5 * sin(x * 0.17 - phase * 5 + seed) + 0.26 * sin(x * 0.39 - phase * 13 + seed * 1.7) + 0.12 * sin(x * 0.8 - phase * 21))
             surface.append(Point(x, min(max(floor - depth - wave, roof), floor)))
             middle.append(Point(x, min(max(floor - (total > 0 ? depth * part.x / total : 0) - wave, roof), floor)))
             bed.append(Point(x, floor))
-            heat.append(isSupply && total > 0 ? simd_smoothstep(0.35, 0.55, part.y / total) : 0)
+            heat.append(isSupply ? warmth(part) : 0)
         }
         if isSupply {
-            sketch.band(surface, bed, { look.water + (look.hot - look.water) * heat[$0] })
+            sketch.band(surface, bed, { look.water + (look.hot - look.water) * heat[$0] }, fadingTo: { deep(look.water + (look.hot - look.water) * heat[$0], look) })
         } else {
             // Unggahan mengapung di atas air yang lain.
             sketch.band(surface, middle, look.second)
-            sketch.band(middle, bed, look.water)
+            sketch.band(middle, bed, { _ in look.water }, fadingTo: { _ in deep(look.water, look) })
         }
         gleam(&sketch, surface, pipe.top, look, heat: heat)
 
-        // Kilau yang terbawa arus menunjukkan arah alirnya.
-        let length = pipe.center - start, spacing: Float = 19, lap = length + spacing
-        let pace = forward * MiniWater.speed * 0.6 / (isSupply ? 1 : Float(water.slowness[index]).squareRoot())
-        for number in 0..<Int(lap / spacing + 1) {
-            var x = (Float(number) * spacing + time * pace).truncatingRemainder(dividingBy: lap)
+        // Urat cahaya yang terbawa arus menunjukkan arah alirnya. Yang dekat permukaan lebih cepat daripada yang bergesekan dengan dasar.
+        let length = pipe.center - start, spacing: Float = 15, strands = Int(length / spacing) + 1
+        let pace = forward * MiniWater.speed * 0.62 / (isSupply ? 1 : Float(water.slowness[index]).squareRoot())
+        for number in 0..<strands {
+            let seed = (Float(number * 7 + index * 3) * 0.618).truncatingRemainder(dividingBy: 1), long = 5 + 7 * seed
+            let deep = 0.24 + 0.44 * (Float(number) * 0.381 + seed).truncatingRemainder(dividingBy: 1), lap = length + long
+            var x = (Float(number) * lap / Float(strands) + time * pace * (1.15 - 0.5 * deep)).truncatingRemainder(dividingBy: lap)
             if x < 0 { x += lap }
-            guard x + 4 < length, let a = blend(surface, bed, start + x), let b = blend(surface, bed, start + x + 4) else { continue }
-            sketch.line([a, b], 0.8, Paint(1, 1, 1, 0.55))
+            var before: (Point, Float, Paint)?, near = 1
+            for step in 0..<taper.count {
+                let along = Float(step) / Float(taper.count - 1), at: Float = start + x - long * (1 - along)
+                guard at >= start, at <= pipe.center else { continue }
+                while near < surface.count - 1, surface[near].x < at { near += 1 }
+                let a = surface[near - 1], b = surface[near], share: Float = (at - a.x) / (b.x - a.x)
+                let top: Float = simd_mix(a.y, b.y, share), floor: Float = simd_mix(bed[near - 1].y, bed[near].y, share)
+                // Memudar di kedua ujungnya dan di air yang tipis, jadi tidak ada yang muncul atau hilang tiba-tiba.
+                let thick: Float = taper[step], shine: Float = 0.62 * thick * simd_smoothstep(1.4, 3.2, floor - top)
+                let now = (Point(at, simd_mix(top, floor, deep)), thick / 2, Paint(1, 1, 1, shine))
+                if let before { sketch.strand(before.0, before.1, before.2, now.0, now.1, now.2) }
+                before = now
+            }
         }
 
         let last = pipe.xs.count - 1, end = mouth(plan, index, isSupply), left = pipe.end - MiniPlan.mouth
@@ -131,19 +155,19 @@ enum MiniArt {
         }
     }
 
-    /// Titik di antara permukaan dan dasar air pada satu tempat, atau nil kalau airnya terlalu tipis.
-    private static func blend(_ surface: [Point], _ bed: [Point], _ x: Float) -> Point? {
-        guard let next = surface.firstIndex(where: { $0.x >= x }), next > 0 else { return nil }
-        let share = (x - surface[next - 1].x) / (surface[next].x - surface[next - 1].x)
-        let top = simd_mix(surface[next - 1], surface[next], Point(repeating: share)), floor = simd_mix(bed[next - 1], bed[next], Point(repeating: share))
-        return floor.y - top.y < 2.4 ? nil : Point(x, top.y + (floor.y - top.y) * 0.45)
+    /// Bentuk urat cahaya: runcing di kedua ujungnya.
+    private static let taper: [Float] = (0...5).map { sin(Float($0) / 5 * .pi) }
+    /// Air di dasar pipa sedikit lebih gelap daripada di permukaan.
+    private static func deep(_ paint: Paint, _ look: Look) -> Paint {
+        let shade: Float = look.dark ? 0.72 : 0.84
+        return Paint(paint.x * shade, paint.y * shade, paint.z * shade, paint.w)
     }
 
     /// Garis cahaya di permukaan. Pendar neonnya hanya di mode gelap.
     private static func gleam(_ sketch: inout Sketch, _ surface: [Point], _ roof: [Float], _ look: Look, heat: [Float], glow: Float = 2.6) {
         if look.dark {
             let above = surface.indices.map { Point(surface[$0].x, max(surface[$0].y - glow, roof[$0])) }
-            sketch.band(surface, above, { fade(look.water + (look.hot - look.water) * heat[$0], 0.5) }, fadingTo: fade(look.water + (look.hot - look.water) * heat[0], 0))
+            sketch.band(surface, above, { fade(look.water + (look.hot - look.water) * heat[$0], 0.5) }, fadingTo: { fade(look.water + (look.hot - look.water) * heat[$0], 0) })
         }
         let upper = surface.indices.map { Point(surface[$0].x, max(surface[$0].y - 0.45, roof[$0])) }
         let lower = surface.map { Point($0.x, $0.y + 0.45) }
@@ -157,8 +181,11 @@ enum MiniArt {
         let top = Float(tank.frame.minY), bottom = Float(tank.frame.maxY), tall = bottom - top, center = plan.supply[index].center
         let level = water.levels[index], share = water.hots[index], falling = water.falling[index]
         let isBig = tank.frame.width > 30, hit = min(falling, 1), seed = Float(index)
-        let still = top + tall * (1 - level), isHot = share > 0.45, tone = isHot ? look.hot : look.water
-        let swell: Float = (isBig ? 0.4 : 0.3) + (isBig ? 1 : 0.5) * hit
+        // Selalu ada selapis tipis air di dasar, tempat pancarannya jatuh.
+        let still = min(top + tall * (1 - level), bottom - 1), depth = bottom - still
+        func tone(_ flow: SIMD2<Float>) -> Paint { look.water + (look.hot - look.water) * warmth(flow) }
+        // Air dangkal tidak bisa beriak lebih tinggi daripada dalamnya.
+        let swell = ((isBig ? 0.4 : 0.3) + (isBig ? 1 : 0.5) * hit) * min(depth / 7, 1)
 
         func corner(_ x: Float) -> Float { max(0, tank.cut - min(x - left, right - x)) }
         // Riak menyebar dari titik jatuhnya air.
@@ -169,57 +196,56 @@ enum MiniArt {
         var xs = Array(stride(from: left, to: right, by: 1.5))
         xs.append(right)
 
-        // Pancaran: aliran kecil pecah menjadi tetesan sebelum sampai di permukaan (Plateau–Rayleigh).
+        // Pancaran: setiap titiknya adalah air yang keluar beberapa saat lalu, makin cepat dan ramping saat jatuh. Tegangan
+        // permukaan mencekiknya; yang kecil putus menjadi butiran sebelum sampai (Plateau–Rayleigh). Semuanya satu bentuk
+        // yang berubah sinambung, jadi tidak pernah melompat antara utuh dan putus.
         let width = jet(falling) * 0.9, drop = still - top
-        if drop > 0, width > 0 {
-            let solid = min(drop, falling > 0.34 ? 999 : 5 + falling * 50), breaks = solid < drop
-            var l: [Point] = [], r: [Point] = []
-            for step in 0...Int(solid.rounded(.up)) {
-                let y = min(Float(step), solid)
-                var half = width / 2 / pow(1 + y / 9, 0.25)
-                if breaks {
-                    half *= y / solid > 0.55 ? 1 + 0.35 * sin(y * 1.3 - time * 16) * (y / solid) : 1
-                    half *= min(1, (solid - y) / 2.5 + 0.15)
-                } else { half *= 1 + 0.05 * sin(y * 0.8 - time * 14) }
+        if drop > 0 {
+            let start: Float = 55, pull: Float = 220, beats: Float = 9
+            var l: [Point] = [], r: [Point] = [], paints: [Paint] = []
+            for step in 0...Int(drop.rounded(.up)) {
+                let y = min(Float(step), drop), speed = (start * start + 2 * pull * y).squareRoot(), ago = (speed - start) / pull
+                let parcel = water.fell(index, ago), flow = parcel.x, neck = jet(flow) * 0.45 * pow(start / speed, 0.35)
+                let whole = 7 + flow * 90 + max(flow - 0.2, 0) * 500, choke = simd_smoothstep(whole * 0.3, whole, y)
+                let beat = ((time - ago) * beats + seed * 0.37 + 9).truncatingRemainder(dividingBy: 1), along = (beat - 0.5) / beats * speed / 1.35
+                let bead = 0.95 + neck * 0.6, round = max(bead * bead - along * along, 0).squareRoot()
+                let pinched = neck * (1 - (0.05 + 0.5 * choke) * cos(beat * 2 * .pi))
+                let half = pinched + (round - pinched) * simd_smoothstep(0.45, 1, choke)
                 l.append(Point(center - half, top + y))
                 r.append(Point(center + half, top + y))
+                paints.append(tone(parcel))
             }
-            sketch.band(l, r, tone)
-            if breaks {
-                for number in 0..<3 {
-                    let u = (time * 2.6 + Float(number) / 3).truncatingRemainder(dividingBy: 1), radius = max(0.8, width * 0.42)
-                    let y = top + solid + (drop - solid) * (u * 0.45 + u * u * 0.55)
-                    sketch.disc(Point(center, y), Point(radius * (1 - 0.12 * u), radius * (1 + 0.35 * u)), tone, sides: 10)
-                }
-            }
+            sketch.band(l, r, { paints[$0] })
         }
 
         func layer(_ y: Float, _ phase: Float, _ strength: Float) -> [Point] {
             xs.map { x in Point(x, min(max(y + ripple(x, phase) * strength, top + corner(x)), bottom - corner(x))) }
         }
-        let bed = xs.map { Point($0, bottom - corner($0)) }, surface = layer(still, 0, 1), hasHeat = share > 0.01
+        let bed = xs.map { Point($0, bottom - corner($0)) }, surface = layer(still, 0, 1), hasHeat = share > 0.001
         if hasHeat { sketch.band(surface, bed, look.hot) }
         let calm = hasHeat ? layer(still + tall * level * share, 1.2, 0.45) : surface
         sketch.band(calm, bed, look.water)
-        gleam(&sketch, surface, xs.map { top + corner($0) }, look, heat: Array(repeating: hasHeat ? 1 : 0, count: xs.count), glow: 3.6)
+        gleam(&sketch, surface, xs.map { top + corner($0) }, look, heat: Array(repeating: simd_smoothstep(0, 0.08, share), count: xs.count), glow: 3.6)
         guard isBig else { return }
         func inside(_ x: Float) -> Float { min(max(x, left + 2.5), right - 2.5) }
 
         // Percikan di titik jatuh, lalu gelembung yang terseret turun dan naik lagi.
-        if still - top >= 6, width > 0 {
+        let splash = simd_smoothstep(3, 8, drop) * simd_smoothstep(0, 1, width)
+        if splash > 0 {
+            let landing = tone(water.fell(index, 0.3))
             for number in 0..<4 {
                 let k = Float(number), u = (time * 1.9 + k * 0.27).truncatingRemainder(dividingBy: 1), side: Float = number % 2 == 0 ? -1 : 1
                 let high = (3 + 5 * hit) * (0.6 + 0.13 * k)
-                sketch.disc(Point(inside(center + side * (2 + u * (5 + k))), still - high * 4 * u * (1 - u)), 0.75, fade(tone, 1 - u * 0.5), sides: 8)
+                sketch.disc(Point(inside(center + side * (2 + u * (5 + k))), still - high * 4 * u * (1 - u)), 0.75, fade(landing, splash * min(1, 8 * u) * (1 - u * u)), sides: 8)
             }
         }
-        let depth = bottom - still
-        if depth > 7 {
+        let room = simd_smoothstep(6, 11, depth)
+        if room > 0 {
             for number in 0..<4 {
                 let k = Float(number), u = (time * (0.42 + 0.07 * k) + k * 0.29).truncatingRemainder(dividingBy: 1), side: Float = number % 2 == 0 ? -1 : 1
                 let sunk = u < 0.3 ? u / 0.3 : 1 - (u - 0.3) / 0.7, reach = min(depth - 4, 8 + 14 * hit)
                 let spot = Point(inside(center + side * (1 + u * (4 + 2 * k)) + sin(time * 4 + k) * 0.6 * u), still + 2 + sunk * reach)
-                sketch.ring(spot, 0.7 + 0.3 * Float(number % 3), 0.7, Paint(1, 1, 1, 0.6 * min(1, 6 * u, 6 * (1 - u))))
+                sketch.ring(spot, 0.7 + 0.3 * Float(number % 3), 0.7, Paint(1, 1, 1, 0.6 * room * min(1, 6 * u, 6 * (1 - u))))
             }
         }
         // Garis ukur 25, 50, dan 75%.

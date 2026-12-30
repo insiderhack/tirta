@@ -35,6 +35,8 @@ struct MiniWater {
     /// Derasnya air yang keluar dan yang jatuh ke setiap tangki.
     private(set) var leaving: [Float], falling: [Float]
     private(set) var levels: [Float], hots: [Float]
+    /// Air yang baru saja jatuh, supaya pancarannya di udara membawa deras saat ia keluar dari pipa.
+    private(set) var trail: [Belt]
     /// Derasnya air yang masuk pusaran, dan putarannya.
     private(set) var swallowed: Float = 0, spin: Float = 0
     /// Semua air yang keluar dari chip dan yang habis di pusaran.
@@ -45,7 +47,9 @@ struct MiniWater {
     private let network: Bool, hasTanks: Bool
     /// Data jaringan ikut air ke tangki memori; sampainya setelah melewati pipa pasokan.
     private var courier: Belt
-    private var planned: [Float], held: [Float], traffic = SIMD2<Float>()
+    /// Air yang sedang dikirim jingga atau biru. Batas naik dan turunnya berbeda supaya tidak bolak-balik di sekitar satu angka.
+    private var warm: [Bool]
+    private var planned: [Float], eased: [Goal], held: [Float], traffic = SIMD2<Float>()
     private var tick = 0, debt: Float = 0, time: Float = 0
 
     init(_ plan: MiniPlan, _ goals: [Goal], traffic: SIMD2<Float>) {
@@ -56,7 +60,9 @@ struct MiniWater {
         let lanes = supply.count, isNetwork = network
         slowness = (0..<lanes).map { isNetwork && $0 == lanes - 1 ? 5 : 1 }
         (leaving, falling, held) = (Array(repeating: 0, count: lanes), Array(repeating: 0, count: lanes), Array(repeating: 0, count: lanes))
-        (levels, planned, hots) = (goals.map(\.level), goals.map(\.level), goals.map(\.hot))
+        warm = goals.map { $0.hot > 0.45 }
+        trail = (0..<lanes).map { _ in Belt(length: 0.6 * Self.speed) }
+        (levels, planned, hots, eased) = (goals.map(\.level), goals.map(\.level), goals.map(\.hot), goals)
         self.traffic = network ? traffic : .zero
         settle(goals, traffic: traffic)
     }
@@ -64,6 +70,7 @@ struct MiniWater {
     /// Langsung ke keadaan akhirnya, tanpa menunggu air mengalir.
     mutating func settle(_ goals: [Goal], traffic: SIMD2<Float>) {
         self.traffic = network ? traffic : .zero
+        eased = goals
         for _ in 0..<900 { advanceStep(goals, traffic) }
         for index in goals.indices { (levels[index], planned[index], hots[index]) = (goals[index].level, goals[index].level, goals[index].hot) }
     }
@@ -78,6 +85,8 @@ struct MiniWater {
 
     /// Bagian langkah yang sudah lewat, supaya gerakannya halus di antara dua langkah.
     var fraction: Float { debt / Self.step }
+    /// Derasnya air yang keluar dari pipa `ago` detik yang lalu; y = bagian yang jingga.
+    func fell(_ index: Int, _ ago: Float) -> SIMD2<Float> { trail[index].at(ago / Self.step + fraction) }
     func drainFraction(_ index: Int) -> Float { (Float((tick + slowness[index] - 1) % slowness[index]) + fraction) / Float(slowness[index]) }
 
     mutating func advance(_ dt: Float, _ goals: [Goal], traffic: SIMD2<Float>) {
@@ -97,15 +106,20 @@ struct MiniWater {
         let sent = traffic.x + traffic.y, arrived = courier.push(traffic)
         var poured = Array(repeating: SIMD2<Float>(), count: supply.count)
         for index in goals.indices {
-            let goal = goals[index].level + 0.006 * sin(time * 0.9 + Float(index) * 2)
+            // Angka baru datang tiap detik; kerannya diputar pelan supaya alirannya membesar dan mengecil, tidak melompat.
+            eased[index].level += (goals[index].level - eased[index].level) * dt * 5
+            let goal = eased[index].level + 0.006 * sin(time * 0.9 + Float(index) * 2)
             let extra = index == last ? sent : 0, passing = index == last ? arrived.x + arrived.y : 0
             // Torricelli: makin tinggi airnya, makin deras keluarnya. Yang harus naik diberi air lebih, yang harus turun dibuka lebih lebar.
             func vent(_ level: Float) -> Float { Self.vent * level.squareRoot() + min(max((level - goal) * 3, 0), 1) }
             let plan = planned[index], out = vent(levels[index])
-            let need = min(max(Self.vent * plan.squareRoot() + extra + (goal - plan) * 3, 0), 2.4)
+            // Sumbernya tidak pernah mati: saat tangki harus turun, alirannya mengecil dan sisanya dibuang lebih deras.
+            let calm = Self.vent * plan.squareRoot(), need = min(max(calm + (goal - plan) * 3, 0.02 + calm * 0.35) + extra, 2.4)
             planned[index] = min(max(plan + (need - extra - vent(plan)) * dt, 0.005), 0.995)
-            let landed = supply[index].push(SIMD2(need, goals[index].hot * need)).x
+            warm[index] = goals[index].hot > (warm[index] ? 0.38 : 0.5)
+            let arriving = supply[index].push(SIMD2(need, warm[index] ? need : 0)), landed = arriving.x
             given += Double(need)
+            _ = trail[index].push(arriving)
             levels[index] = min(max(levels[index] + (landed - passing - out) * dt, 0.005), 0.995)
             hots[index] += (goals[index].hot - hots[index]) * dt * 1.1
             (leaving[index], falling[index]) = (out + passing, landed)
