@@ -31,7 +31,8 @@ enum AwakeSampler {
                 // Layanan macOS (misalnya pemutar suara) sering bertindak atas nama aplikasi lain.
                 let real = assertion["AssertionOnBehalfOfPID"] as? Int ?? pid
                 // Layanan macOS sendiri datang dan pergi terus; yang berguna untuk pengguna hanya aplikasi.
-                guard let app = app(Int32(real)), !app.path.hasPrefix("/System/Library/") else { continue }
+                // Nomor prosesnya ditulis oleh program lain, jadi bisa berisi apa saja.
+                guard let app = Int32(exactly: real).flatMap(app), !app.path.hasPrefix("/System/Library/") else { continue }
                 let since = assertion["AssertStartWhen"] as? Date ?? .now
                 var keeper = found[app.path] ?? AwakeKeeper(id: app.path, name: app.name, since: since, holdsDisplay: false)
                 keeper.since = min(keeper.since, since)

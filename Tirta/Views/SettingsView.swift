@@ -100,7 +100,8 @@ struct SettingsView: View {
                             Text(say("Sekali sehari Tirta menanyakan versi terbaru ke", "Once a day Tirta checks for the latest version on"))
                             GitHubLink()
                         }
-                        Text(say("Data Mac Anda tidak ikut dikirim.", "Nothing about your Mac is sent."))
+                        Text(say("Data Mac Anda tidak ikut dikirim. GitHub hanya melihat alamat internet Anda, sama seperti saat membuka situsnya.",
+                                 "Nothing about your Mac is sent. GitHub only sees your internet address, just as when you open its website."))
                     }
                     .font(.system(size: 11)).foregroundStyle(.secondary)
                 }

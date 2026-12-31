@@ -44,7 +44,7 @@ enum Theme {
     static let focus = Pair(light: 0xF47230, dark: 0xE76624)
     /// Air di dalam angka besar: di antara `liquid` dan `ink`, supaya angkanya tetap terbaca utuh.
     static let inkWater = Pair(light: 0x1C5FAE, dark: 0x6FB1F6)
-    static let inkHeat = Pair(light: 0xC2480C, dark: 0xFF9A5C)
+    static let inkHeat = Pair(light: 0xAD3F09, dark: 0xFF9A5C)
     static let second = Pair(light: 0x00B894, dark: 0x00A888)
 }
 

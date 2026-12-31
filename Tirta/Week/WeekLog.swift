@@ -8,7 +8,7 @@ final class WeekLog {
 
     private(set) var book = WeekBook()
     @ObservationIgnored private let file: URL
-    @ObservationIgnored private var saved = Date.distantPast
+    @ObservationIgnored private var saved: ContinuousClock.Instant?
     /// Catatan yang datang selama berkasnya masih dibaca.
     @ObservationIgnored private var early: [(Moment, [AppUsage])]? = []
 
@@ -21,7 +21,7 @@ final class WeekLog {
         Task {
             guard Preferences.shared.keepsWeek else { early = nil; return }
             let file = file
-            let read = await Task.detached { (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(WeekBook.self, from: $0) } }.value
+            let read = await Task.detached { Self.read(file) }.value
             let past = await history.load()
             let ready = await Task.detached {
                 var book = read ?? WeekBook()
@@ -30,7 +30,9 @@ final class WeekLog {
             }.value
             guard Preferences.shared.keepsWeek else { early = nil; return }
             book = ready
-            early?.forEach { book.add($0.0, apps: $0.1) }
+            // Bisa saja sudah ikut terbaca dari riwayat, kecuali catatan lamanya bertanggal masa depan karena jam Mac sempat salah.
+            let wentBack = early?.last.map { $0.0.t < book.last } ?? false
+            early?.forEach { book.add($0.0, apps: $0.1, isLive: wentBack) }
             early = nil
             save()
         }
@@ -39,8 +41,8 @@ final class WeekLog {
     func add(_ moment: Moment, apps: [AppUsage]) {
         guard Preferences.shared.keepsWeek else { return }
         if early != nil { early!.append((moment, apps)); return }
-        book.add(moment, apps: apps)
-        if Date.now.timeIntervalSince(saved) > 300 { save() }
+        book.add(moment, apps: apps, isLive: true)
+        if saved.map({ .now - $0 > .seconds(300) }) ?? true { save() }
     }
 
     private func save() {
@@ -56,6 +58,16 @@ final class WeekLog {
     func erase() {
         (book, early) = (WeekBook(), nil)
         try? FileManager.default.removeItem(at: file)
+        Aside.erase(file)
+    }
+
+    /// Berkas yang rusak disisihkan, dan hari yang masih utuh tetap dipakai.
+    private nonisolated static func read(_ file: URL) -> WeekBook? {
+        Aside.tidy(file)
+        guard let data = try? Data(contentsOf: file) else { return nil }
+        var book = try? JSONDecoder().decode(WeekBook.self, from: data)
+        if book?.mend() != true { Aside.keep(file) }
+        return book
     }
 
     private nonisolated static func write(_ book: WeekBook, _ file: URL) {
@@ -76,5 +88,27 @@ extension HistoryStore.Archive {
         moment.apps.map { app in
             AppUsage(id: names[app.i].id, name: names[app.i].name, path: names[app.i].path, cpu: app.c, memory: app.m, processes: app.p)
         }
+    }
+}
+
+/// Berkas yang rusak tidak ditimpa, tetapi dipindah ke sebelahnya: "days.json" menjadi "days.rusak.json".
+/// Isinya sama pribadinya dengan catatan biasa, jadi ikut terhapus bersamanya, dan paling lama disimpan dua minggu.
+enum Aside {
+    private static func place(_ file: URL) -> URL { file.deletingPathExtension().appendingPathExtension("rusak.json") }
+    static func erase(_ file: URL) { try? FileManager.default.removeItem(at: place(file)) }
+
+    static func keep(_ file: URL) {
+        erase(file)
+        var kept = place(file)
+        try? FileManager.default.moveItem(at: file, to: kept)
+        // Umurnya dihitung sejak disisihkan.
+        var values = URLResourceValues()
+        values.contentModificationDate = .now
+        try? kept.setResourceValues(values)
+    }
+
+    static func tidy(_ file: URL) {
+        guard let date = try? FileManager.default.attributesOfItem(atPath: place(file).path)[.modificationDate] as? Date else { return }
+        if abs(date.timeIntervalSinceNow) > Double(WeekBook.kept) * 86_400 { erase(file) }
     }
 }

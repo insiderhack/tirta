@@ -113,7 +113,7 @@ Klik **24 jam**, lalu geser garis waktunya atau tekan tombol putar. Bagian jingg
 - **Momen penting** ditandai di atas garis waktu, dan daftarnya ada di tombol bertanda bendera: CPU sibuk lebih dari satu menit, memori hampir habis, memori dipindah ke disk, Mac kepanasan, atau memori satu aplikasi yang terus naik. Paling banyak 12, dan yang gawat didahulukan.
 - **Riwayat satu aplikasi** terbuka dari klik kanan pada namanya. Klik grafiknya untuk melihat seluruh Mac pada waktu itu.
 - Tirta mencatat rata-rata setiap 10 detik: pemakaian, sensor, dan nama aplikasi yang paling banyak memakai CPU, memori, dan disk.
-- Catatannya disimpan di `~/Library/Application Support/io.github.insiderhack.Tirta/History`, sekitar 5-10 MB. Tidak dikirim ke mana pun, dan yang lewat 24 jam terhapus sendiri.
+- Catatannya disimpan di `~/Library/Application Support/io.github.insiderhack.Tirta/History`, sekitar 5-10 MB. Tidak dikirim ke mana pun, dan yang lewat 24 jam terhapus sendiri setelah Tirta menyala sejam.
 - Bisa dimatikan di **Pengaturan**; riwayat yang ada langsung dihapus.
 - Supaya riwayatnya lengkap, nyalakan **Buka Tirta saat login** di tempat yang sama.
 
@@ -151,7 +151,7 @@ Menutup jendela tidak mematikan app; ikonnya tetap ada di menu bar. Pilih **Kelu
 
 ### Internet
 
-Tirta hanya memakai internet untuk satu hal: sekali sehari menanyakan daftar rilis ke GitHub. Tidak ada data Mac Anda yang ikut dikirim, dan ini bisa dimatikan di **Pengaturan**.
+Tirta hanya memakai internet untuk satu hal: sekali sehari menanyakan daftar rilis ke GitHub. Tidak ada data Mac Anda yang ikut dikirim. GitHub hanya melihat alamat internet (IP) Anda, sama seperti saat membuka situsnya. Kalau gagal, pertanyaannya diulang sejam kemudian. Ini bisa dimatikan di **Pengaturan**.
 
 ## Seberapa ringan
 

@@ -12,20 +12,21 @@ private actor Sampler {
     private let thermal = ThermalSampler()
     private var power = PowerSampler()
     private var storage = StorageUsage()
-    private var storageDate = Date.distantPast
+    private var storageRead: ContinuousClock.Instant?
     private var awake: [AwakeKeeper] = []
-    private var awakeDate = Date.distantPast
+    private var awakeRead: ContinuousClock.Instant?
 
     func sample(includeProcesses: Bool) -> Snapshot {
         // Kapasitas disk jarang berubah, cukup dibaca tiap 30 detik.
-        if Date.now.timeIntervalSince(storageDate) > 30 {
+        let now = ContinuousClock.now
+        if storageRead.map({ now - $0 > .seconds(30) }) ?? true {
             storage = disk.storage()
-            storageDate = .now
+            storageRead = now
         }
         // Hanya untuk dashboard, dan tidak berubah tiap detik.
-        if includeProcesses, Date.now.timeIntervalSince(awakeDate) > 15 {
+        if includeProcesses, awakeRead.map({ now - $0 > .seconds(15) }) ?? true {
             awake = AwakeSampler.sample()
-            awakeDate = .now
+            awakeRead = now
         }
         return Snapshot(cpu: cpu.sample(), memory: memory.sample(), gpu: gpu.sample(),
                         network: network.sample(), disk: disk.sample(), storage: storage, thermal: thermal.sample(),
@@ -197,6 +198,7 @@ final class SystemMonitor {
     @ObservationIgnored private var watch = MemoryWatch()
     @ObservationIgnored private var hold = VerdictHold()
     @ObservationIgnored private var advisor = Advisor()
+    @ObservationIgnored private var noted = 0.0
     @ObservationIgnored private var loop: Task<Void, Never>?
 
     func showDetail(_ app: AppUsage) {
@@ -278,7 +280,7 @@ final class SystemMonitor {
         if reading != menuBar { menuBar = reading }
     }
 
-    /// Dipanggil tiap pembacaan, dan segera setelah isinya diganti.
+    /// Dipanggil tiap pembacaan selama jendelanya terlihat, begitu terlihat lagi, dan segera setelah isinya diganti.
     func updateMini() {
         let chosen = miniChoices.filter(Preferences.shared.miniItems.contains)
         let reading = MiniReading(buffer.matched, items: chosen.isEmpty ? [.cpu] : chosen)
@@ -325,11 +327,14 @@ final class SystemMonitor {
     private func tick() async {
         // Saat jendela tertutup, daftar aplikasi cukup dibaca sekali per catatan riwayat.
         let keeps = Preferences.shared.keepsHistory, isWatching = keeps || Preferences.shared.keepsWeek || Preferences.shared.notifiesBusy || Sessions.shared.began != nil
-        let closing = isWatching && recorder.isDue(.now, interval: interval)
+        let closing = isWatching && recorder.isDue(interval: interval)
         let snapshot = await sampler.sample(includeProcesses: !visible.isEmpty || closing)
         guard !Task.isCancelled else { return }
         Sessions.shared.add(snapshot)
         if isWatching, let (moment, apps) = recorder.add(snapshot, .now, closing: closing) {
+            // Jam Mac baru dibetulkan ke belakang: lama sibuk dan kenaikan memori yang sedang dihitung tidak berarti lagi.
+            if moment.t < noted { (watch, advisor) = (MemoryWatch(), Advisor()) }
+            noted = moment.t
             for app in apps { watch.add(moment.t, id: app.id, name: app.name, memory: app.memory) }
             buffer.rise = watch.rise
             advise(moment, apps, snapshot.memory.total)
@@ -344,7 +349,7 @@ final class SystemMonitor {
         if reportsGPU != (snapshot.gpu != nil) { reportsGPU.toggle() }
         if reportsPower != (snapshot.power.watts != nil) { reportsPower.toggle() }
         if !hasRead { hasRead = true }
-        updateMini()
+        if MiniPanel.shared.isSeen { updateMini() }
         if !visible.isEmpty { publish() }
     }
 

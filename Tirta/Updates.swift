@@ -49,6 +49,8 @@ final class Updates {
         state = .checking
         var request = URLRequest(url: URL(string: "https://api.github.com/repos/insiderhack/tirta/releases?per_page=10")!, timeoutInterval: 15)
         request.setValue("Tirta", forHTTPHeaderField: "User-Agent")
+        // Tanpa ini macOS menyertakan daftar bahasa pengguna.
+        request.setValue("en", forHTTPHeaderField: "Accept-Language")
         let session = URLSession(configuration: .ephemeral)
         defer { session.finishTasksAndInvalidate() }
         guard let (data, response) = try? await session.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200,

@@ -103,7 +103,7 @@ Most system monitors give you numbers and leave you to find the cause. Tirta giv
 Click **24 hours**, then drag the timeline or press play. Orange means the Mac was busy; blank means Tirta was not running.
 
 - Tirta records a 10-second average: usage, sensors, and the names of the apps using the most CPU, memory and disk.
-- Records live in `~/Library/Application Support/io.github.insiderhack.Tirta/History` and take about 5-10 MB. They are never sent anywhere, and anything older than 24 hours deletes itself.
+- Records live in `~/Library/Application Support/io.github.insiderhack.Tirta/History` and take about 5-10 MB. They are never sent anywhere, and anything older than 24 hours deletes itself once Tirta has been running for an hour.
 - You can turn this off in **Settings**, which erases the history right away.
 - For a complete history, turn on **Open Tirta at login** in the same place.
 
@@ -131,7 +131,7 @@ Closing the window does not quit the app; its icon stays in the menu bar. Choose
 
 ### Internet
 
-Tirta uses the internet for one thing: once a day it asks GitHub for the list of releases. Nothing about your Mac is sent, and you can turn this off in **Settings**.
+Tirta uses the internet for one thing: once a day it asks GitHub for the list of releases. Nothing about your Mac is sent. GitHub only sees your internet (IP) address, just as when you open its website. If the check fails, it is repeated an hour later. You can turn this off in **Settings**.
 
 ## How light it is
 

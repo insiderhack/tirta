@@ -22,8 +22,10 @@ enum Lettering {
 
     /// Angka besar: ramping dan sangat tebal, dengan lebar digit yang sama supaya tidak bergoyang.
     static func numeral(_ size: CGFloat, _ weight: NSFont.Weight) -> NSFont {
-        let font = NSFont.systemFont(ofSize: size, weight: weight, width: .compressed)
+        steady(.systemFont(ofSize: size, weight: weight, width: .compressed))
+    }
+    static func steady(_ font: NSFont) -> NSFont {
         let digits: [NSFontDescriptor.FeatureKey: Int] = [.typeIdentifier: kNumberSpacingType, .selectorIdentifier: kMonospacedNumbersSelector]
-        return NSFont(descriptor: font.fontDescriptor.addingAttributes([.featureSettings: [digits]]), size: size) ?? font
+        return NSFont(descriptor: font.fontDescriptor.addingAttributes([.featureSettings: [digits]]), size: font.pointSize) ?? font
     }
 }

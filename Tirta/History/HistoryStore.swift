@@ -44,6 +44,33 @@ struct Moment: Codable, Sendable {
         case t, cpu = "c", threads = "n", memory = "m", pressure = "p", gpu = "g", flow = "f", storage = "s", heat = "h"
         case throttled = "x", fans = "k", watts = "w", whole = "l", battery = "b", apps = "a", rest = "r", fast = "q", swapping = "z"
     }
+
+    /// Berkas yang rusak bisa berisi angka yang mustahil, dan itu menghentikan app saat ditampilkan.
+    var isSound: Bool {
+        func fits(_ values: [Double], _ most: Double, from least: Double = 0) -> Bool { values.allSatisfy { $0 >= least && $0 <= most } }
+        let most: UInt64 = 1 << 50, share = 1000.0, rate = 1e15
+        return memory.count == 6 && memory.allSatisfy { $0 <= most } && memory[5] > 0
+            && flow.count == 4 && fits(flow, rate) && storage.count == 2 && storage.allSatisfy { (0...(1 << 60)).contains($0) }
+            && fits([cpu, gpu ?? 0] + threads, share) && (0...threads.count).contains(fast ?? 0) && fits(swapping ?? [], rate)
+            && fits([heat ?? 0], 1000, from: -1000) && fits(fans + [watts ?? 0], 1e6) && fits(battery ?? [], 1e6, from: -1)
+            && fits(rest ?? [], Double(most)) && apps.allSatisfy { fits([$0.c], share) && $0.m <= most && fits($0.d ?? [], rate) }
+    }
+}
+
+/// Memastikan jam Mac tidak baru saja berubah, dengan membandingkannya dengan jam yang tidak bisa diubah siapa pun.
+/// Jam yang salah biasanya dibetulkan lagi, jadi selama itu tidak ada catatan yang boleh dihapus karena tanggalnya.
+struct ClockWatch {
+    static let settling = Duration.seconds(3600)
+    private var start: (time: Double, instant: ContinuousClock.Instant)?
+
+    /// `time` = detik sejak 1970 menurut jam Mac. Tidur tidak dihitung sebagai perubahan.
+    mutating func isSettled(_ time: Double, _ now: ContinuousClock.Instant) -> Bool {
+        guard let start, abs((time - start.time) - (now - start.instant) / .seconds(1)) < 60 else {
+            start = (time, now)
+            return false
+        }
+        return now - start.instant >= Self.settling
+    }
 }
 
 /// Riwayat 24 jam terakhir, hanya di Mac ini. Satu berkas per jam berisi baris JSON; yang lewat 24 jam dihapus.
@@ -62,10 +89,21 @@ actor HistoryStore {
     static let span = 86_400.0, pace = 10.0
     /// Catatan ditulis bersama-sama tiap menit, supaya disk tidak dibangunkan terus.
     private static let batch = 6
+    /// Selama gagal ditulis, misalnya karena disk penuh, catatan satu jam terakhir tetap ditunggu di memori.
+    private static let most = 360
 
     private let folder: URL
     private var pending: [Moment] = []
+    /// Catatan baru sejak penulisan terakhir dicoba.
+    private var fresh = 0
     private var hour = -1
+    /// Berkas yang selalu boleh disimpan, dua kali kebutuhan. Lebih dari ini yang tertua dibuang walau jamnya belum dipastikan,
+    /// supaya catatan tidak menumpuk pada Mac yang selalu dinyalakan sebentar.
+    private static let spare = 48
+    /// Jam terakhir berkas lama dibersihkan.
+    private var pruned = -1
+    private var clock = ClockWatch()
+    private var isSettled = false
     /// Aplikasi yang sudah diperkenalkan di berkas jam ini.
     private var introduced: Set<Int> = []
     private var numbers: [Name: Int] = [:]
@@ -74,7 +112,8 @@ actor HistoryStore {
     init(_ folder: URL) { self.folder = folder }
 
     /// `apps` = aplikasi yang tercatat beserta namanya; nomornya ditentukan di sini.
-    func add(_ moment: Moment, apps: [AppUsage]) {
+    func add(_ moment: Moment, apps: [AppUsage], at instant: ContinuousClock.Instant = .now) {
+        isSettled = clock.isSettled(moment.t, instant)
         var moment = moment
         moment.apps = apps.map { app in
             let name = Name(id: app.id, name: app.name, path: app.path)
@@ -87,45 +126,61 @@ actor HistoryStore {
                          d: app.disk.incoming + app.disk.outgoing < 1000 ? nil : [app.disk.incoming.rounded(), app.disk.outgoing.rounded()])
         }
         pending.append(moment)
-        if pending.count >= Self.batch { flush() }
+        fresh += 1
+        if fresh >= Self.batch { flush() }
     }
 
     func flush() {
-        guard !pending.isEmpty else { return }
-        let encoder = JSONEncoder(), files = FileManager.default
-        var chunks: [(hour: Int, data: Data)] = []
-        for moment in pending {
-            let now = Int(moment.t / 3600)
-            var data = Data()
-            if now != hour {
-                (hour, introduced) = (now, [])
-                prune(before: moment.t - Self.span)
-                // Berkasnya mungkin sudah ada dan baris terakhirnya terpotong; jangan sampai baris ini ikut menempel di sana.
-                data.append(10)
-            }
-            for app in moment.apps where introduced.insert(app.i).inserted {
-                if let line = try? encoder.encode(Entry(i: app.i, name: names[app.i])) { data += line + [10] }
-            }
-            if let line = try? encoder.encode(moment) { data += line + [10] }
-            if chunks.last?.hour == now { chunks[chunks.count - 1].data += data } else { chunks.append((now, data)) }
-        }
-        pending = []
+        fresh = 0
+        guard let last = pending.last else { return }
+        let encoder = JSONEncoder()
         // Nama aplikasi yang dipakai termasuk hal pribadi, jadi hanya bisa dibaca pemilik akun.
-        try? files.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         // Riwayatnya hanya berguna sehari dan hanya untuk Mac ini, jadi tidak ikut Time Machine.
         var place = folder, values = URLResourceValues()
         values.isExcludedFromBackup = true
         try? place.setResourceValues(values)
-        for chunk in chunks {
-            let file = folder.appending(path: "\(chunk.hour).jsonl")
-            if let handle = try? FileHandle(forWritingTo: file) {
-                defer { try? handle.close() }
-                _ = try? handle.seekToEnd()
-                try? handle.write(contentsOf: chunk.data)
-            } else {
-                files.createFile(atPath: file.path, contents: chunk.data, attributes: [.posixPermissions: 0o600])
+        while let first = pending.first {
+            let now = Int(first.t / 3600), chunk = pending.prefix { Int($0.t / 3600) == now }
+            var data = Data()
+            if now != hour {
+                (hour, introduced) = (now, [])
+                // Berkasnya mungkin sudah ada dan baris terakhirnya terpotong; jangan sampai baris ini ikut menempel di sana.
+                data.append(10)
             }
+            for moment in chunk {
+                for app in moment.apps where introduced.insert(app.i).inserted {
+                    if let line = try? encoder.encode(Entry(i: app.i, name: names[app.i])) { data += line + [10] }
+                }
+                if let line = try? encoder.encode(moment) { data += line + [10] }
+            }
+            guard Self.append(data, to: folder.appending(path: "\(now).jsonl")) else {
+                // Dicoba lagi bersama catatan berikutnya. Nama aplikasinya ikut gagal ditulis, jadi harus diperkenalkan ulang.
+                (hour, introduced) = (-1, [])
+                pending = pending.suffix(Self.most)
+                return
+            }
+            pending.removeFirst(chunk.count)
         }
+        if pruned != hour { prune(around: last.t) }
+    }
+
+    /// Menambah di ujung berkas. Kalau gagal, berkasnya kembali seperti semula.
+    private static func append(_ data: Data, to file: URL) -> Bool {
+        let files = FileManager.default
+        guard files.fileExists(atPath: file.path) else {
+            if files.createFile(atPath: file.path, contents: data, attributes: [.posixPermissions: 0o600]) { return true }
+            try? files.removeItem(at: file)
+            return false
+        }
+        guard let handle = try? FileHandle(forWritingTo: file) else { return false }
+        defer { try? handle.close() }
+        guard let end = try? handle.seekToEnd() else { return false }
+        do { try handle.write(contentsOf: data) } catch {
+            try? handle.truncate(atOffset: end)
+            return false
+        }
+        return true
     }
 
     private func files() -> [(hour: Int, url: URL)] {
@@ -135,12 +190,16 @@ actor HistoryStore {
         }.sorted { $0.0 < $1.0 }
     }
 
-    private func prune(before time: Double) {
-        for file in files() where Double(file.hour + 1) * 3600 < time { try? FileManager.default.removeItem(at: file.url) }
+    /// Membuang yang lewat 24 jam, juga yang bertanggal masa depan karena jam Mac sempat salah.
+    private func prune(around time: Double) {
+        let all = files()
+        let old = isSettled ? all.filter { Double($0.hour + 1) * 3600 < time - Self.span || Double($0.hour) * 3600 > time } : all.dropLast(Self.spare)
+        for file in old { try? FileManager.default.removeItem(at: file.url) }
+        if isSettled { pruned = hour }
     }
 
     func erase() {
-        pending = []
+        (pending, fresh) = ([], 0)
         (hour, introduced) = (-1, [])
         for file in files() { try? FileManager.default.removeItem(at: file.url) }
     }
@@ -156,7 +215,7 @@ actor HistoryStore {
             // Baris terakhir bisa terpotong kalau Mac mati mendadak; baris yang rusak dilewati saja.
             for line in data.split(separator: 10) {
                 if var moment = try? decoder.decode(Moment.self, from: line) {
-                    guard moment.t > now - span, moment.t <= now, moment.memory.count == 6, moment.flow.count == 4, moment.storage.count == 2 else { continue }
+                    guard moment.t > now - span, moment.t <= now, moment.isSound else { continue }
                     moment.apps = moment.apps.compactMap { app in
                         local[app.i].map { .init(i: $0, c: app.c, m: app.m, p: app.p, d: app.d) }
                     }
@@ -183,13 +242,16 @@ struct HistoryRecorder {
     private var count = 0.0
     private var apps: [String: AppUsage] = [:]
     private var lists = 0.0
-    private var opened: Date?
+    /// Diukur dengan jam yang tidak ikut berubah saat jam Mac dibetulkan.
+    private var opened: ContinuousClock.Instant?
 
     /// Apakah pembacaan berikutnya menutup catatan, jadi daftar aplikasinya perlu ikut dibaca.
-    func isDue(_ now: Date, interval: Double) -> Bool { opened.map { now.timeIntervalSince($0) >= HistoryStore.pace - interval / 2 } ?? false }
+    func isDue(interval: Double, at instant: ContinuousClock.Instant = .now) -> Bool {
+        opened.map { instant - $0 >= .seconds(HistoryStore.pace - interval / 2) } ?? false
+    }
 
-    mutating func add(_ snapshot: Snapshot, _ now: Date, closing: Bool) -> (Moment, [AppUsage])? {
-        if opened == nil { opened = now }
+    mutating func add(_ snapshot: Snapshot, _ now: Date, closing: Bool, at instant: ContinuousClock.Instant = .now) -> (Moment, [AppUsage])? {
+        if opened == nil { opened = instant }
         count += 1
         var sum = snapshot
         if let old = sums {
@@ -215,7 +277,7 @@ struct HistoryRecorder {
             }
         }
         guard closing else { return nil }
-        defer { (sums, count, apps, lists, opened) = (nil, 0, [:], 0, now) }
+        defer { (sums, count, apps, lists, opened) = (nil, 0, [:], 0, instant) }
 
         func short(_ value: Double) -> Double { (value * 10_000).rounded() / 10_000 }
         let memory = snapshot.memory, battery = snapshot.power.battery

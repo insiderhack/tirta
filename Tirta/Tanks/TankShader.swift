@@ -264,13 +264,13 @@ enum TankShader {
                 float2 w = float2(q.x, y) * 0.022;
                 float drift = noise(w + float2(time * 0.10, -time * 0.16) + 1.6 * noise(w * 1.4 - time * 0.09));
                 fluid *= 0.955 + 0.09 * smoothstep(0.15, 0.85, drift);
-                // Celah ke lapisan di atas dan di bawah. Di sekitar lapisan yang disorot celahnya dihilangkan,
-                // supaya lapisan tipis pun tetap terlihat utuh.
+                // Celah ke lapisan di atas dan di bawah. Di samping lapisan yang disorot celahnya seluruhnya memakan
+                // lapisan tetangganya, supaya lapisan tipis yang disorot pun tetap terlihat utuh.
                 float edge = 1e3;
                 if (i < first + count - 1)
-                    edge = abs(y - layers[i].value.x * r.w) + 3 * max(layers[i].value.z, layers[i + 1].value.z);
+                    edge = max(abs(y - layers[i].value.x * r.w) - layers[i + 1].value.z, 0.0) + 3 * layers[i].value.z;
                 if (i > first)
-                    edge = min(edge, abs(y - layers[i - 1].value.x * r.w) + 3 * max(layers[i].value.z, layers[i - 1].value.z));
+                    edge = min(edge, max(abs(y - layers[i - 1].value.x * r.w) - layers[i - 1].value.z, 0.0) + 3 * layers[i].value.z);
                 fluid = mix(fluid, s.surface.rgb, smoothstep(1.7, 0.3, edge) * (1 - saturate(tint.w)));
                 // Kilau tipis tepat di bawah permukaan.
                 float depth = top - y;

@@ -14,7 +14,7 @@ struct DashboardView: View {
         // Selama riwayatnya belum terbaca atau masih kosong, yang tampil tetap keadaan sekarang.
         let replay = monitor.replay, past = replay?.moment
         let frame = past == nil ? monitor.frame : replay?.frame ?? monitor.frame
-        let verdict = past == nil ? monitor.verdict : Verdict(frame)
+        let verdict = past == nil ? monitor.verdict : Verdict(frame, isPast: true)
         let chosen = [hovered, monitor.pinned].compactMap { id in frame.list.apps.first { $0.id == id } }.first
         let subject = chosen ?? verdict.suspect
         let week = WeekReport(WeekLog.shared.book, isOff: !Preferences.shared.keepsWeek)

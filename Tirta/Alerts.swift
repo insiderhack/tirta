@@ -9,15 +9,16 @@ final class Alerts: NSObject, UNUserNotificationCenterDelegate {
 
     /// Memutuskan kapan perlu memberi tahu: keadaannya harus bertahan, dan tidak diulang terus.
     struct Gate {
-        static let lasting = 10.0, pause = 1800.0
-        private var began: [Kind: Date] = [:]
-        private var told: [Kind: Date] = [:]
+        static let lasting = Duration.seconds(10), pause = Duration.seconds(1800)
+        /// Diukur dengan jam yang tidak ikut berubah saat jam Mac dibetulkan.
+        private var began: [Kind: ContinuousClock.Instant] = [:]
+        private var told: [Kind: ContinuousClock.Instant] = [:]
 
-        mutating func due(_ kind: Kind, _ isBad: Bool, _ now: Date) -> Bool {
+        mutating func due(_ kind: Kind, _ isBad: Bool, _ now: ContinuousClock.Instant) -> Bool {
             guard isBad else { began[kind] = nil; return false }
             let start = began[kind] ?? now
             began[kind] = start
-            guard now.timeIntervalSince(start) >= Self.lasting, told[kind].map({ now.timeIntervalSince($0) >= Self.pause }) ?? true else { return false }
+            guard now - start >= Self.lasting, told[kind].map({ now - $0 >= Self.pause }) ?? true else { return false }
             told[kind] = now
             return true
         }
@@ -55,7 +56,7 @@ final class Alerts: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    func check(_ snapshot: Snapshot, _ apps: [AppUsage], _ now: Date = .now) {
+    func check(_ snapshot: Snapshot, _ apps: [AppUsage], _ now: ContinuousClock.Instant = .now) {
         guard Preferences.shared.notifies else { return }
         if gate.due(.memory, snapshot.memory.pressure == .critical, now) {
             let largest = apps.max { $0.memory < $1.memory }

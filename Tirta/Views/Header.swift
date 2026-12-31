@@ -52,6 +52,11 @@ struct DashboardHeader: View {
         } else {
             text = verdict.title
             line.symbol(verdict.symbol, 24)
+            // Masa lalu dimulai dengan waktunya, supaya tidak terbaca seperti keadaan sekarang.
+            if let moment = monitor.replay?.moment {
+                line.add(Format.moment(moment.t) + ",", Lettering.steady(strong), Theme.ink, slot: "time", isInstant: true)
+                line.add(" ", strong, Theme.ink)
+            }
         }
         let parts = text.split(separator: ",", maxSplits: 1).map(String.init)
         line.add(parts[0], strong, Theme.ink)
@@ -76,9 +81,6 @@ struct DashboardHeader: View {
         } else if monitor.page == .now, !chosen, let advice = monitor.advice.first {
             describe(advice, &line)
         } else if let subject {
-            if let moment = monitor.replay?.moment {
-                line.strong(Format.moment(moment.t), slot: "time", isInstant: true)
-            }
             line.swatch()
             if !chosen { line.quiet(verdict.suspectLabel + " ") }
             line.strong(Self.short(subject.name))
@@ -286,7 +288,8 @@ struct SessionList: View {
         alert.messageText = say("Hapus \(session.title)?", "Delete \(session.title)?")
         alert.informativeText = say("Rekaman yang dihapus tidak bisa dikembalikan.", "A deleted recording cannot be brought back.")
         alert.addButton(withTitle: say("Hapus", "Delete")).hasDestructiveAction = true
-        alert.addButton(withTitle: say("Batal", "Cancel"))
+        // macOS hanya memasangkan Esc dengan tombol bertulisan "Cancel".
+        alert.addButton(withTitle: say("Batal", "Cancel")).keyEquivalent = "\u{1b}"
         return alert.runModal() == .alertFirstButtonReturn
     }
 }

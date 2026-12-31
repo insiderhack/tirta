@@ -106,7 +106,12 @@ struct MorphLine: NSViewRepresentable {
             func width(_ scale: CGFloat) -> CGFloat { pieces.reduce(0) { $0 + $1.word.gap * scale + $1.measure(scale) } }
             idealWidth = width(1)
             let room = bounds.width
-            let scale = room > 0 && idealWidth > room ? max(room / idealWidth, Self.smallest) : 1
+            var scale: CGFloat = 1, wide = idealWidth
+            // Huruf kecil sedikit lebih lebar dari perbandingannya, jadi diukur ulang sampai benar-benar muat.
+            for _ in 0..<4 where room > 0 && wide > room && scale > Self.smallest {
+                scale = max(scale * (room - 2) / wide, Self.smallest)
+                wide = width(scale)
+            }
             var x: CGFloat = 0
             CATransaction.nest()
             CATransaction.setDisableActions(true)
@@ -193,7 +198,8 @@ struct MorphLine: NSViewRepresentable {
         }
 
         private func fill() {
-            let font = scale == 1 ? word.font : word.font.withSize(word.font.pointSize * scale)
+            // `withSize` membuang lebar hurufnya, jadi judul yang diperkecil ikut menyempit.
+            let font = scale == 1 ? word.font : NSFont(descriptor: word.font.fontDescriptor, size: word.font.pointSize * scale) ?? word.font
             switch word.content {
             case .text:
                 label?.font = font

@@ -15,6 +15,12 @@ struct Session: Codable, Identifiable, Equatable, Sendable {
 
     var id: Double { start }
     var seconds: Double { end - start }
+    /// Berkas yang rusak bisa berisi angka yang mustahil, dan itu menghentikan app saat ditampilkan.
+    var isSound: Bool {
+        func fits(_ value: Double, _ most: Double) -> Bool { value >= 0 && value <= most }
+        return fits(start, 1e11) && fits(end, 1e11) && fits(seconds, 1e9) && fits(cpu, 1000) && fits(peak, 1000)
+            && (heat.map { abs($0) <= 1000 } ?? true) && fits(watts ?? 0, 1e6)
+    }
     var title: String { name ?? say("Rekaman ", "Recording, ") + Format.precise(seconds) }
 }
 
@@ -28,6 +34,8 @@ final class Sessions {
     private(set) var all: [Session]
     /// Terisi selama merekam.
     private(set) var began: Date?
+    /// Lamanya diukur dengan jam yang tidak ikut berubah saat jam Mac dibetulkan.
+    @ObservationIgnored private var opened = ContinuousClock.now
     @ObservationIgnored private var sums = (count: 0.0, cpu: 0.0, peak: 0.0, watts: 0.0, wattCount: 0.0)
     @ObservationIgnored private var heat: Double?
     @ObservationIgnored private var apps: [String: (name: String, cpu: Double)] = [:]
@@ -36,12 +44,19 @@ final class Sessions {
 
     init(_ folder: URL) {
         file = folder.appending(path: "sessions.json")
-        all = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([Session].self, from: $0) } ?? []
+        Aside.tidy(file)
+        guard let data = try? Data(contentsOf: file) else { all = []; return }
+        let read = try? JSONDecoder().decode([Session].self, from: data)
+        all = read?.filter(\.isSound) ?? []
+        if all.count != read?.count {
+            Aside.keep(file)
+            save()
+        }
     }
 
     func begin() {
         (sums, heat, apps, lists) = ((0, 0, 0, 0, 0), nil, [:], 0)
-        began = .now
+        (began, opened) = (.now, .now)
     }
 
     /// Setiap pembacaan sensor; daftar aplikasinya hanya ada sesekali.
@@ -58,13 +73,14 @@ final class Sessions {
     }
 
     @discardableResult
-    func finish(_ now: Date = .now) -> Session? {
-        guard let start = began else { return nil }
+    func finish(at instant: ContinuousClock.Instant = .now) -> Session? {
+        guard began != nil else { return nil }
         began = nil
         // Belum ada satu pembacaan pun: tidak ada yang bisa disimpan.
         guard sums.count > 0 else { return nil }
         let average = sums.cpu / sums.count, busiest = apps.values.max { $0.cpu < $1.cpu }
-        let session = Session(start: start.timeIntervalSince1970, end: now.timeIntervalSince1970, cpu: average, peak: sums.peak, heat: heat,
+        let end = Date.now.timeIntervalSince1970
+        let session = Session(start: end - (instant - opened) / .seconds(1), end: end, cpu: average, peak: sums.peak, heat: heat,
                               watts: sums.wattCount > 0 ? sums.watts / sums.wattCount : nil,
                               app: busiest.flatMap { lists > 0 && $0.cpu / lists > average * 0.35 ? $0.name : nil })
         all = Array(([session] + all).prefix(Self.kept))
@@ -81,6 +97,8 @@ final class Sessions {
 
     func remove(_ session: Session) {
         all.removeAll { $0.id == session.id }
+        // Rekaman yang dihapus tidak boleh tertinggal di berkas yang disisihkan.
+        Aside.erase(file)
         save()
     }
 

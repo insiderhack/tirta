@@ -36,6 +36,16 @@ struct DayRecord: Codable, Sendable, Equatable {
     var ranked: [Cause] { causes.sorted { $0.total > $1.total } }
     func share(of app: String?) -> Double { causes.first { $0.id == app }?.total ?? 0 }
 
+    /// Berkas yang rusak bisa berisi jam yang kurang atau angka yang mustahil, dan itu menghentikan app saat dihitung.
+    var isSound: Bool {
+        func fits(_ value: Double, _ most: Double = 1e6) -> Bool { value >= 0 && value <= most }
+        func fits(_ hours: [Double]) -> Bool { hours.count == 24 && hours.allSatisfy { fits($0) } }
+        return Self.isKey(day) && fits(busy) && fits(recorded) && causes.allSatisfy { fits($0.hours) }
+            && events.allSatisfy { fits($0.start, 1e11) && fits($0.end, 1e11) && fits($0.peak ?? 0) }
+            && habits.values.allSatisfy { fits($0.sum, 1e20) && fits($0.count) }
+    }
+    static func isKey(_ day: Int) -> Bool { (1_00_00...9999_12_31).contains(day) && key(date(day)) == day }
+
     static func key(_ date: Date, _ calendar: Calendar = .current) -> Int {
         let parts = calendar.dateComponents([.year, .month, .day], from: date)
         return parts.year! * 10_000 + parts.month! * 100 + parts.day!
@@ -53,6 +63,8 @@ struct WeekBook: Codable, Sendable {
     static let least = 60.0, gap = 60.0
     /// Kejadian sejenis yang berdekatan dihitung satu kali.
     static let merge = 600.0
+    /// Hari lain baru boleh dihapus setelah hari ini tercatat selama ini. Tanggal yang sebentar salah jadi tidak menghapus apa pun.
+    static let settling = 3600.0
 
     /// Hari pertama Tirta mencatat.
     private(set) var since: Int?
@@ -71,11 +83,28 @@ struct WeekBook: Codable, Sendable {
 
     subscript(day: Int) -> DayRecord? { days.first { $0.day == day } }
 
-    mutating func add(_ moment: Moment, apps: [AppUsage]) {
-        guard moment.t > last else { return }
+    /// Membuang yang rusak. `false` berarti ada yang dibuang.
+    mutating func mend() -> Bool {
+        let count = days.count, isWhole = (0...1e11).contains(last) && since.map(DayRecord.isKey) ?? true
+        days.removeAll { !$0.isSound }
+        if !isWhole {
+            last = Date.now.timeIntervalSince1970
+            since = days.first?.day
+        }
+        return isWhole && days.count == count
+    }
+
+    /// `isLive` = baru saja terjadi, bukan tambalan dari riwayat. Kalau waktunya lebih awal dari yang terakhir, berarti jam Mac baru dibetulkan.
+    mutating func add(_ moment: Moment, apps: [AppUsage], isLive: Bool = false) {
+        if moment.t <= last {
+            guard isLive else { return }
+            (waiting, isBusy, lastBusy, runs) = ([], false, 0, [:])
+        }
         last = moment.t
         // Satu catatan mewakili 10 detik sebelumnya, jadi harinya dan jamnya dihitung dari awalnya.
-        let today = open(DayRecord.key(Date(timeIntervalSince1970: moment.t - HistoryStore.pace)))
+        let day = DayRecord.key(Date(timeIntervalSince1970: moment.t - HistoryStore.pace))
+        tidy(day)
+        let today = open(day)
         days[today].recorded += HistoryStore.pace
         for app in apps where app.path != nil {
             days[today].habits[app.id, default: .init()].sum += Double(app.memory)
@@ -111,19 +140,29 @@ struct WeekBook: Codable, Sendable {
         if since == nil { since = day }
         days.append(DayRecord(day: day))
         days.sort { $0.day < $1.day }
-        let calendar = Calendar.current
-        let oldest = DayRecord.key(calendar.date(byAdding: .day, value: 1 - Self.kept, to: DayRecord.date(days.last!.day))!)
-        days.removeAll { $0.day < oldest }
         return days.lastIndex { $0.day == day } ?? days.count - 1
+    }
+
+    /// Menyisakan dua minggu terakhir. Besok ikut disisakan, karena tanggalnya mundur saat pindah ke zona waktu di barat.
+    private mutating func tidy(_ day: Int) {
+        if days.count > Self.kept * 3 { days.removeFirst() }
+        guard let first = days.first?.day, let last = days.last?.day, first <= day - Self.kept || last > day, (self[day]?.recorded ?? 0) >= Self.settling else { return }
+        let calendar = Calendar.current, noon = DayRecord.date(day)
+        guard let oldest = calendar.date(byAdding: .day, value: 1 - Self.kept, to: noon).map({ DayRecord.key($0) }),
+              let newest = calendar.date(byAdding: .day, value: 1, to: noon).map({ DayRecord.key($0) }) else { return }
+        days.removeAll { $0.day < oldest || $0.day > newest }
+        if let start = since, start > newest { since = days.first?.day }
     }
 
     private mutating func count(_ beat: Beat) {
         let date = Date(timeIntervalSince1970: beat.time - HistoryStore.pace)
         let index = open(DayRecord.key(date)), hour = Calendar.current.component(.hour, from: date)
-        days[index].busy[hour] += HistoryStore.pace
+        // Sejam yang terulang karena jamnya dibetulkan tidak boleh melebihi sejam.
+        func more(_ seconds: Double) -> Double { min(seconds + HistoryStore.pace, 3600) }
+        days[index].busy[hour] = more(days[index].busy[hour])
         guard let app = beat.app else { return }
         if let place = days[index].causes.firstIndex(where: { $0.id == app.id }) {
-            days[index].causes[place].hours[hour] += HistoryStore.pace
+            days[index].causes[place].hours[hour] = more(days[index].causes[place].hours[hour])
         } else {
             var cause = DayRecord.Cause(id: app.id, name: app.name, path: app.path)
             cause.hours[hour] = HistoryStore.pace
@@ -140,7 +179,8 @@ struct WeekBook: Codable, Sendable {
         runs[kind] = run
         guard time - run.start >= 20 else { return }
         let index = open(DayRecord.key(Date(timeIntervalSince1970: run.start)))
-        if let place = days[index].events.lastIndex(where: { $0.kind == kind }), run.start - days[index].events[place].end < Self.merge {
+        if let place = days[index].events.lastIndex(where: { $0.kind == kind }), run.start >= days[index].events[place].start,
+           run.start - days[index].events[place].end < Self.merge {
             days[index].events[place].end = time
             days[index].events[place].peak = [days[index].events[place].peak, run.peak].compactMap { $0 }.max()
         } else {

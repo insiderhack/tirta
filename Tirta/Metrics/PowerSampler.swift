@@ -26,12 +26,7 @@ struct PowerSampler {
     }
 
     mutating func sample() -> PowerUsage {
-        let info = IOPSCopyPowerSourcesInfo().takeRetainedValue()
-        let sources = IOPSCopyPowerSourcesList(info).takeRetainedValue() as [CFTypeRef]
-        let battery = sources.lazy.compactMap {
-            IOPSGetPowerSourceDescription(info, $0)?.takeUnretainedValue() as? [String: Any]
-        }.compactMap(Self.battery).first
-
+        let battery = Self.battery()
         var power = PowerUsage(battery: battery)
         // Daya seluruh Mac: dari SMC, atau dari arus baterai saat tidak dicolok.
         // Banyak Mac Intel hanya melaporkan daya chipnya.
@@ -43,6 +38,13 @@ struct PowerSampler {
 
     private func reading(_ key: String) -> Double? {
         smc?.value(key).flatMap { (0.05..<1000).contains($0) ? $0 : nil }
+    }
+
+    /// macOS boleh tidak menjawab; itu sama dengan tidak ada baterai.
+    private static func battery() -> PowerUsage.Battery? {
+        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let sources = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as [CFTypeRef]? else { return nil }
+        return sources.lazy.compactMap { IOPSGetPowerSourceDescription(info, $0)?.takeUnretainedValue() as? [String: Any] }.compactMap(battery).first
     }
 
     static func battery(_ source: [String: Any]) -> PowerUsage.Battery? {

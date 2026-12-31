@@ -31,7 +31,8 @@ enum AppCloser {
                   "If you have unsaved work, \(name) will usually ask you first.")
         if let path { alert.icon = NSWorkspace.shared.icon(forFile: path) }
         alert.addButton(withTitle: say("Tutup", "Quit"))
-        alert.addButton(withTitle: say("Batal", "Cancel"))
+        // macOS hanya memasangkan Esc dengan tombol bertulisan "Cancel".
+        alert.addButton(withTitle: say("Batal", "Cancel")).keyEquivalent = "\u{1b}"
         if isStuck { alert.addButton(withTitle: say("Tutup Paksa", "Force Quit")).hasDestructiveAction = true }
         NSApp.activate(ignoringOtherApps: true)
         close(apps, alert.runModal())

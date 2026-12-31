@@ -8,6 +8,14 @@ final class MiniPanel: NSObject, NSWindowDelegate {
     static let shared = MiniPanel()
     private static let place = "mini"
     private var panel: NSPanel?
+    private weak var monitor: SystemMonitor?
+    /// `false` saat tertutup, layarnya mati, atau seluruhnya tertutup jendela lain.
+    var isSeen: Bool {
+        guard let panel, panel.occlusionState.contains(.visible) else { return false }
+        // Saat layarnya mati, macOS belum tentu menganggap jendelanya tidak terlihat.
+        let screen = panel.screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+        return CGDisplayIsAsleep(screen ?? CGMainDisplayID()) == 0
+    }
 
     func toggle(_ monitor: SystemMonitor) { if Preferences.shared.showsMini { close() } else { show(monitor) } }
 
@@ -30,7 +38,8 @@ final class MiniPanel: NSObject, NSWindowDelegate {
         host.sizingOptions = []
         panel.contentView = host
         if let screen = NSScreen.main?.visibleFrame { panel.setFrameOrigin(NSPoint(x: screen.maxX - size.width - 20, y: screen.minY + 20)) }
-        self.panel = panel
+        (self.panel, self.monitor) = (panel, monitor)
+        panel.delegate = self
         // Letaknya diingat. Kalau layarnya sudah tidak ada, kembali ke layar utama.
         panel.setFrameUsingName(Self.place)
         panel.setFrameAutosaveName(Self.place)
@@ -39,6 +48,7 @@ final class MiniPanel: NSObject, NSWindowDelegate {
         }
         resize(to: size)
         panel.orderFrontRegardless()
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(catchUp), name: NSWorkspace.screensDidWakeNotification, object: nil)
     }
 
     func close() {
@@ -48,7 +58,12 @@ final class MiniPanel: NSObject, NSWindowDelegate {
         panel?.setFrameAutosaveName("")
         panel?.close()
         panel = nil
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
     }
+
+    /// Isinya tidak diperbarui selama tidak terlihat, jadi disusulkan di sini.
+    @objc private func catchUp() { if isSeen { monitor?.updateMini() } }
+    func windowDidChangeOcclusionState(_ notification: Notification) { catchUp() }
 
     /// Sisi yang paling dekat dengan tepi layar tetap di tempatnya, dan jendelanya tidak pernah keluar layar.
     private func resize(to size: CGSize) {
