@@ -6,6 +6,7 @@ Jalankan dari folder proyek. Yang dibutuhkan hanya Xcode.
 uji/uji.sh               # semua uji, sekitar dua sampai tiga menit
 uji/uji.sh klik panah    # hanya yang disebut
 uji/banding.sh           # CPU dan memori: kode sekarang dibanding rilis terakhir
+uji/gambar.sh            # membuat ulang gambar README
 ```
 
 ## Uji
@@ -34,3 +35,11 @@ Menambah uji: buat `uji/kasus/<nama>/main.swift`, lalu tulis namanya di salah sa
 `uji/banding.sh v0.5.0-beta` membandingkan dengan versi tertentu. Kedua versi dibangun, lalu dijalankan tersembunyi pada waktu yang sama, masing-masing dengan salinan riwayat Anda. Angkanya untuk Tirta di latar belakang, tanpa jendela.
 
 Selisih kecil bisa berubah dari satu pengukuran ke pengukuran lain. Ukur lebih lama dengan `DETIK=300 uji/banding.sh`, dan tutup dulu aplikasi yang berat.
+
+## Gambar README
+
+`uji/gambar.sh` memotret Tirta berisi data contoh: tujuh gambar dan `demo.gif`. Hasilnya di `uji/.hasil/gambar/`, supaya bisa dilihat dulu. Kalau sudah cocok, `uji/gambar.sh --pasang` menyalinnya ke `docs/`.
+
+- **Mac Anda tidak ikut terpotret.** Selama memotret, Tirta tidak membaca Mac ini sama sekali.
+- **Jalankan setelah pukul 10 pagi.** Sebelum itu, "Hari ini" di halaman Minggu ini masih kosong.
+- **Butuh izin merekam layar** untuk Terminal di **System Settings → Privacy & Security → Screen & System Audio Recording**.

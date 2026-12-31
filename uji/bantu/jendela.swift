@@ -23,6 +23,7 @@ import SwiftUI
         pilihan.checksUpdates = false
         pilihan.keepsHistory = true
         pilihan.keepsWeek = true
+        bekuUji = true
         m = SystemMonitor()
         w = Panel(contentRect: NSRect(x: 200, y: 80, width: 1040, height: 860), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         w.alphaValue = 0

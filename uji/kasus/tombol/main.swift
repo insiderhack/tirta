@@ -7,7 +7,7 @@ MainActor.assumeIsolated {
   let j = JendelaUji(), m = j.m
   Task { @MainActor in
     await j.siapkan()
-    m.show(.now); await j.buka(); pasangContoh(m); await tunggu(0.8)
+    m.show(.now); await j.buka()
     for app in Array(m.frame.list.apps.prefix(3)) { m.pinned = nil; await tunggu(0.2); await j.tekan(app.name + ","); cek("klik lapisan \(app.name.count) huruf menyorot", m.pinned == app.id) }
     m.pinned = nil; await j.tekan("24 jam"); cek("tombol 24 jam", m.page == .day); await j.buka(); await j.tekan("Putar"); cek("tombol putar", m.replay?.isPlaying == true); await j.tekan("Berhenti"); cek("tombol berhenti", m.replay?.isPlaying == false)
     let r = m.replay!; for e in r.episodes.prefix(4) { r.select(r.moments[0].t); await tunggu(0.2); await j.tekan(e.title + ", " + e.when); cek("klik tanda momen", r.index == e.worst, "\(r.index) \(e.worst)") }
