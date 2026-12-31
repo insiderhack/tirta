@@ -20,7 +20,7 @@ struct HistoryTooltip: View {
 
     var body: some View {
         Text(lines.joined(separator: "\n"))
-            .font(.system(size: 11)).monospacedDigit().fixedSize()
+            .font(.system(size: Lettering.size(11))).monospacedDigit().fixedSize()
             .padding(.horizontal, 8).padding(.vertical, 5)
             .background(Theme.glass.color, in: RoundedRectangle(cornerRadius: 6))
             .allowsHitTesting(false).accessibilityHidden(true)

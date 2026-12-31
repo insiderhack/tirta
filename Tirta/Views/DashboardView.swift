@@ -11,6 +11,22 @@ struct DashboardView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        // Muat di layar 1280 x 800 dengan Dock tampil, ukuran yang dipilih orang yang butuh tulisan lebih besar.
+        GeometryReader { area in page(area.size.height) }
+            .frame(minWidth: 1040, minHeight: FlowLayout.least)
+            .foregroundStyle(Theme.ink.color)
+            // Di baris tombol jendela, yang memang kosong.
+            .overlay(alignment: .top) { Wordmark(height: 11).offset(y: -20).opacity(Splash.shared.isPlaying ? 0 : 1) }
+            .background(Backdrop().ignoresSafeArea().accessibilityHidden(true))
+            .background(Theme.surface.color)
+            .overlay { if Splash.shared.isPlaying { SplashView().ignoresSafeArea() } }
+            .background(VisibilityReader {
+                monitor.setVisible($0, .dashboard)
+                if !$0 { monitor.replay?.pause() }
+            })
+    }
+
+    private func page(_ height: CGFloat) -> some View {
         // Selama riwayatnya belum terbaca atau masih kosong, yang tampil tetap keadaan sekarang.
         let replay = monitor.replay, past = replay?.moment
         let frame = past == nil ? monitor.frame : replay?.frame ?? monitor.frame
@@ -19,13 +35,13 @@ struct DashboardView: View {
         let subject = chosen ?? verdict.suspect
         let week = WeekReport(WeekLog.shared.book, isOff: !Preferences.shared.keepsWeek)
 
-        VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: 0) {
             DashboardHeader(monitor: monitor, verdict: verdict, subject: subject, chosen: chosen != nil, week: week)
             ZStack {
                 if monitor.showsWeek {
                     WeekPage(week: week, monitor: monitor).padding(.top, 16).transition(.opacity)
                 } else {
-                    machine(frame, subject, replay, past).transition(.opacity)
+                    machine(frame, subject, replay, past, height).transition(.opacity)
                 }
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.38), value: monitor.showsWeek)
@@ -34,27 +50,16 @@ struct DashboardView: View {
         .padding(.horizontal, 28)
         .padding(.bottom, 12)
         .padding(.top, 6)
-        .frame(minWidth: 1040, minHeight: 800)
-        .foregroundStyle(Theme.ink.color)
-        // Di baris tombol jendela, yang memang kosong.
-        .overlay(alignment: .top) { Wordmark(height: 11).offset(y: -20).opacity(Splash.shared.isPlaying ? 0 : 1) }
-        .background(Backdrop().ignoresSafeArea().accessibilityHidden(true))
-        .background(Theme.surface.color)
-        .overlay { if Splash.shared.isPlaying { SplashView().ignoresSafeArea() } }
-        .background(VisibilityReader { 
-            monitor.setVisible($0, .dashboard)
-            if !$0 { monitor.replay?.pause() }
-        })
     }
 
     /// Keadaan Mac pada satu waktu: sekarang, atau di masa lalu.
-    private func machine(_ frame: Frame, _ subject: AppUsage?, _ replay: Replay?, _ past: Moment?) -> some View {
+    private func machine(_ frame: Frame, _ subject: AppUsage?, _ replay: Replay?, _ past: Moment?, _ height: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if let replay { Timeline(replay: replay).padding(.top, 14) }
-            tankArea(Tank.all(frame, focus: subject?.id), subject?.id, frame.now).padding(.top, replay == nil ? 16 : 6)
+            tankArea(Tank.all(frame, focus: subject?.id, named: replay != nil && height < FlowLayout.short ? 3 : 4), subject?.id, frame.now).padding(.top, replay == nil ? 16 : 6)
             FlowPanels(frame: frame, interval: past == nil ? monitor.interval : HistoryStore.pace, pace: past == nil ? monitor.interval : Replay.pace,
                        moment: past?.t, pin: monitor.chart, onPin: monitor.pin, onSelect: toggle)
-                .frame(height: 224)
+                .frame(height: FlowLayout.height(height))
         }
     }
 
@@ -175,7 +180,7 @@ struct HealthCard: View {
             if let cycles = health.cycles { row(say("Siklus pengisian", "Charge cycles"), "\(cycles)") }
             if !health.isHealthy {
                 Text(say("Di bawah 80%, sekali isi daya terasa lebih cepat habis. Tempat servis Apple bisa mengeceknya.", "Below 80%, a charge runs out noticeably sooner. An Apple service provider can check it."))
-                    .font(.system(size: 11.5)).foregroundStyle(Theme.quiet.color).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+                    .font(.system(size: Lettering.size(11.5))).foregroundStyle(Theme.quiet.color).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
             }
         }
         .padding(16).frame(width: 280, alignment: .leading)
@@ -189,7 +194,7 @@ struct HealthCard: View {
             Spacer()
             Text(value).fontWeight(.bold).monospacedDigit()
         }
-        .font(.system(size: 12.5)).frame(height: 28)
+        .font(.system(size: Lettering.size(12.5))).frame(height: 28)
         .overlay(alignment: .top) { Theme.grid.color.frame(height: 1) }
     }
 }

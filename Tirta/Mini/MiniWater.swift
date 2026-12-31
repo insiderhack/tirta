@@ -75,6 +75,13 @@ struct MiniWater {
         for index in goals.indices { (levels[index], planned[index], hots[index]) = (goals[index].level, goals[index].level, goals[index].hot) }
     }
 
+    /// Alirannya kecil dan tidak sedang berubah, jadi yang bergerak tinggal riak halusnya.
+    func isCalm(_ goals: [Goal], traffic target: SIMD2<Float>) -> Bool {
+        let isSteady = zip(levels, goals).allSatisfy { abs($0 - $1.level) < 0.04 }
+        let change = network ? max(abs(traffic.x - target.x), abs(traffic.y - target.y)) : 0
+        return isSteady && change < 0.03 && max(falling.max() ?? 0, leaving.max() ?? 0) < 0.45
+    }
+
     /// Air yang sedang ada di pipa dan tangki.
     var stored: Double {
         var sum = levels.reduce(0) { $0 + Double($1) } / Double(Self.step)

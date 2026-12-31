@@ -9,6 +9,8 @@ final class WeekLog {
     private(set) var book = WeekBook()
     @ObservationIgnored private let file: URL
     @ObservationIgnored private var saved: ContinuousClock.Instant?
+    /// Berkasnya ditulis dan dihapus bergiliran, supaya tulisan yang terlambat tidak menghidupkan lagi yang sudah dihapus.
+    @ObservationIgnored private let desk = DispatchQueue(label: "Tirta catatan mingguan", qos: .utility)
     /// Catatan yang datang selama berkasnya masih dibaca.
     @ObservationIgnored private var early: [(Moment, [AppUsage])]? = []
 
@@ -19,7 +21,8 @@ final class WeekLog {
     func start(_ history: HistoryStore = .shared) {
         early = []
         Task {
-            guard Preferences.shared.keepsWeek else { early = nil; return }
+            // Sisa dari sebelum dimatikan, misalnya kalau Tirta berhenti mendadak saat itu.
+            guard Preferences.shared.keepsWeek else { erase(); return }
             let file = file
             let read = await Task.detached { Self.read(file) }.value
             // Yang sudah dihitung tidak perlu dibaca lagi. Biasanya tinggal beberapa menit terakhir sebelum Tirta ditutup.
@@ -31,6 +34,8 @@ final class WeekLog {
                 return book
             }.value
             guard Preferences.shared.keepsWeek else { early = nil; return }
+            // Kosong berarti catatannya dihapus selama dibaca, jadi isi lamanya tidak boleh kembali.
+            guard early != nil else { return }
             book = ready
             // Bisa saja sudah ikut terbaca dari riwayat, kecuali catatan lamanya bertanggal masa depan karena jam Mac sempat salah.
             let wentBack = early?.last.map { $0.0.t < book.last } ?? false
@@ -50,17 +55,21 @@ final class WeekLog {
     private func save() {
         saved = .now
         let book = book, file = file
-        Task.detached(priority: .utility) { Self.write(book, file) }
+        desk.async { Self.write(book, file) }
     }
 
     /// Dipanggil saat Tirta ditutup.
-    func flush() { if early == nil, Preferences.shared.keepsWeek { Self.write(book, file) } }
+    func flush() { if early == nil, Preferences.shared.keepsWeek { desk.sync { Self.write(book, file) } } }
 
     /// Mematikan catatan mingguan sekaligus menghapusnya.
     func erase() {
         (book, early) = (WeekBook(), nil)
-        try? FileManager.default.removeItem(at: file)
-        Aside.erase(file)
+        desk.sync {
+            try? FileManager.default.removeItem(at: file)
+            Aside.erase(file)
+            // Hanya berhasil kalau sudah kosong.
+            rmdir(file.deletingLastPathComponent().path)
+        }
     }
 
     /// Berkas yang rusak disisihkan, dan hari yang masih utuh tetap dipakai.

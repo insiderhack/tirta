@@ -29,9 +29,9 @@ struct MenuBarView: View {
             if Preferences.shared.keepsWeek { WeekRow(week: WeekReport(WeekLog.shared.book)) { showDashboard(.week) } }
             footer
         }
-        .font(.system(size: 12))
+        .font(.system(size: Lettering.size(12)))
         .padding(16)
-        .frame(width: 320)
+        .frame(width: 320 * Lettering.scale)
         .foregroundStyle(Theme.ink.color)
         .background(FrostedGlass())
         .background(VisibilityReader { monitor.setVisible($0, .menu) })
@@ -60,7 +60,7 @@ struct MenuBarView: View {
                 FadingText(text: unit, font: Lettering.numeral(13, .bold), color: Theme.quietOnFrost, hasHalo: true)
             }
             .fixedSize().frame(height: 24)
-            Text(name).font(.system(size: 11.5, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8).frame(height: 14).frostHalo()
+            Text(name).font(.system(size: Lettering.size(11.5), weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8).frame(height: 14).frostHalo()
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
@@ -104,7 +104,7 @@ struct MenuBarView: View {
                     Spacer(minLength: 2)
                     Lettering.amount(Format.rate(rate), 12, quiet: Theme.quietOnFrost.color)
                 }
-                .font(.system(size: 11)).lineLimit(1)
+                .font(.system(size: Lettering.size(11))).lineLimit(1)
             }
         }
         .frame(maxWidth: .infinity)
@@ -152,7 +152,7 @@ struct MenuBarView: View {
                     CreditLink("GitHub @" + AppInfo.account, AppInfo.profile, help: say("Buka profil GitHub", "Open GitHub profile"), tone: Theme.quietOnFrost.color, hasHalo: true)
                 }
             }
-            .font(.system(size: 11)).frame(height: 18)
+            .font(.system(size: Lettering.size(11))).frame(height: 18)
         }
     }
 

@@ -33,12 +33,12 @@ struct Plate: View {
             ViewThatFits(in: .horizontal) {
                 if isWide {
                     HStack(spacing: 5) {
-                        Image(systemName: symbol).font(.system(size: 10.5, weight: .medium)).foregroundStyle(Theme.quiet.color)
+                        Image(systemName: symbol).font(.system(size: Lettering.size(11), weight: .medium)).foregroundStyle(Theme.quiet.color)
                         Text(name).font(Lettering.title(12)).fixedSize()
                     }
                     Text(name).font(Lettering.title(12)).fixedSize()
                 }
-                Text(name).font(.system(size: 11.5, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(name).font(.system(size: Lettering.size(11.5), weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
             }
             .foregroundStyle(isIdle ? Theme.quiet.color : Theme.ink.color)
             .frame(height: 13)

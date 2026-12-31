@@ -25,7 +25,7 @@ struct WeekStrip: View {
                     } else {
                         shape.strokeBorder(quiet.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(height: height)
                     }
-                    Text(Format.weekday(tank.date, short: true)).font(.system(size: 10.5, weight: tank.isToday ? .bold : .medium))
+                    Text(Format.weekday(tank.date, short: true)).font(.system(size: 11, weight: tank.isToday ? .bold : .medium))
                         .foregroundStyle(tank.isToday ? Theme.ink.color : quiet).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .frame(maxWidth: .infinity)
@@ -51,7 +51,7 @@ struct WeekRow: View {
                     }
                     .lineLimit(1).minimumScaleFactor(0.8)
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.quietOnFrost.color)
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.quietOnFrost.color)
                 }
                 WeekStrip(week: week, height: 40, quiet: Theme.quietOnFrost.color)
             }

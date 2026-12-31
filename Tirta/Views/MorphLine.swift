@@ -337,7 +337,7 @@ struct Phrase {
     /// Banyaknya spasi yang menunggu kata berikutnya.
     private var spaces = 0
 
-    init(_ size: CGFloat = 14) { self.size = size }
+    init(_ size: CGFloat = 14) { self.size = Lettering.size(size) }
 
     mutating func add(_ text: String, _ font: NSFont, _ color: Theme.Pair, slot: String? = nil, isInstant: Bool = false) {
         let blank = (" " as NSString).size(withAttributes: [.font: font]).width

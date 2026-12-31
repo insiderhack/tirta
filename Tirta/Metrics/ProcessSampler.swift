@@ -68,17 +68,20 @@ struct ProcessSampler {
             var owner = (isSame ? owners[pid] : nil) ?? Self.findOwner(of: pid)
             owner.start = start
             liveOwners[pid] = owner
+            if pid == getpid() { list.own = (cpu, info.ri_phys_footprint) }
             apps[owner.id, default: AppUsage(id: owner.id, name: owner.name, path: owner.path)].cpu += cpu
             apps[owner.id]?.memory += info.ri_phys_footprint
             apps[owner.id]?.processes += 1
             apps[owner.id]?.disk.incoming += disk.incoming
             apps[owner.id]?.disk.outgoing += disk.outgoing
-            if pid == getpid() { list.own = (cpu, info.ri_phys_footprint) }
         }
         previous = times
         previousTime = now
         owners = liveOwners
         list.apps = Array(apps.values)
+        // Sama dengan yang tertulis di daftar, termasuk proses pembantunya, supaya Tirta tidak menyebut dua angka untuk dirinya sendiri.
+        // Kalau dijalankan aplikasi lain, misalnya Xcode, barisnya di daftar milik aplikasi itu, jadi dipakai angka prosesnya saja.
+        if let own = liveOwners[getpid()], own.path == Bundle.main.bundlePath, let app = apps[own.id] { list.own = (app.cpu, app.memory) }
         return list
     }
 

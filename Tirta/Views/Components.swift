@@ -1,5 +1,13 @@
 import SwiftUI
 
+/// Tautan setinggi satu baris tulisan terlalu tipis untuk diklik. Daerah kliknya diperluas ke atas dan ke bawah, lalu pemakainya
+/// memotong ruang tambahan itu lagi dari tata letak, jadi gambarnya tidak berubah.
+enum Roomy { static let extra: CGFloat = 5 }
+
+extension View {
+    func roomy() -> some View { padding(.vertical, Roomy.extra).contentShape(Rectangle()) }
+}
+
 /// Memberi tahu apakah jendela benar-benar terlihat (tidak ditutup, diminimalkan, atau tertutup jendela lain).
 struct VisibilityReader: NSViewRepresentable {
     var onChange: (Bool) -> Void

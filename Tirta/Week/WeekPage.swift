@@ -58,12 +58,12 @@ struct WeekPage: View {
                     // "Wednesday" tidak muat di sebelah tanda peringatan.
                     ViewThatFits(in: .horizontal) {
                         Text(tank.name).font(Lettering.title(12)).fixedSize()
-                        Text(tank.name).font(.system(size: 11.5, weight: .bold)).fixedSize()
-                        Text(Format.weekday(tank.date, short: true)).font(.system(size: 11.5, weight: .bold)).lineLimit(1)
+                        Text(tank.name).font(.system(size: Lettering.size(11.5), weight: .bold)).fixedSize()
+                        Text(Format.weekday(tank.date, short: true)).font(.system(size: Lettering.size(11.5), weight: .bold)).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                     if tank.record?.events.isEmpty == false {
-                        Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10.5)).foregroundStyle(Theme.inkHeat.color)
+                        Image(systemName: "exclamationmark.triangle.fill").font(.system(size: Lettering.size(10.5))).foregroundStyle(Theme.inkHeat.color)
                     }
                 }
                 .frame(height: 13)
@@ -135,7 +135,7 @@ struct WeekPage: View {
         return VStack(spacing: 5) {
             Text(week.isOff ? say("Belum ada yang dicatat", "Nothing is being recorded") : say("Tirta mulai mencatat \(Format.longDay(week.since))", "Tirta started recording on \(Format.longDay(week.since))")).font(Lettering.title(15))
             Text(week.isOff ? say("Catatannya kecil, satu per hari, dan hanya disimpan di Mac ini.", "The notes are small, one per day, and stay on this Mac.") : say("Biarkan Tirta menyala. Tujuh tangki terisi penuh pada \(Format.day(week.fullOn)).", "Keep Tirta running. All seven tanks will be filled by \(Format.day(week.fullOn))."))
-                .font(.system(size: 12.5)).foregroundStyle(Theme.quiet.color)
+                .font(.system(size: Lettering.size(12.5))).foregroundStyle(Theme.quiet.color)
         }
         .multilineTextAlignment(.center)
         .minimumScaleFactor(0.8)
@@ -186,7 +186,7 @@ struct WeekPage: View {
                 Text(say("Sibuk ", "Busy for ")) + Text(Format.lasting(tank.busy)).fontWeight(.bold).foregroundStyle(Theme.ink.color) + Text(say(" per jam:", ", hour by hour:"))
             }
         }
-        .font(.system(size: 12.5)).foregroundStyle(Theme.quiet.color).lineLimit(1)
+        .font(.system(size: Lettering.size(12.5))).foregroundStyle(Theme.quiet.color).lineLimit(1)
         // Isinya sama dengan yang dibacakan tabung per jam di bawahnya.
         .accessibilityHidden(true)
     }
@@ -195,7 +195,7 @@ struct WeekPage: View {
         let ranked = (tank.record?.ranked ?? []).filter { $0.total >= 60 }, shown = ranked.prefix(ranked.count > 4 ? 3 : 4)
         let rest = tank.busy - shown.reduce(0) { $0 + $1.total }, most = max(shown.first?.total ?? 0, rest, 1)
         if tank.busy < 60 {
-            Text(say("Belum ada. Mac Anda santai.", "Nothing yet. Your Mac has been relaxed.")).font(.system(size: 12.5)).foregroundStyle(Theme.quiet.color)
+            Text(say("Belum ada. Mac Anda santai.", "Nothing yet. Your Mac has been relaxed.")).font(.system(size: Lettering.size(12.5))).foregroundStyle(Theme.quiet.color)
         }
         ForEach(shown, id: \.id) { bar($0.name, $0.total / most, Format.lasting($0.total), $0.id == week.top?.id ? Theme.focus : Theme.liquid) }
         if tank.busy >= 60, rest >= 60 { bar(say("Lainnya", "Other work"), rest / most, Format.lasting(rest), Theme.system) }
@@ -207,7 +207,7 @@ struct WeekPage: View {
             Spacer(minLength: 8)
             Text(amount).fontWeight(.semibold).monospacedDigit().fixedSize()
         }
-        .font(.system(size: 12.5)).padding(.horizontal, 10).frame(height: 27)
+        .font(.system(size: Lettering.size(12.5))).padding(.horizontal, 10).frame(height: 27)
         .background(alignment: .leading) {
             GeometryReader { area in
                 RoundedRectangle(cornerRadius: 7).fill(tint.color.opacity(0.36)).frame(width: max(area.size.width * min(share, 1), 14))
@@ -219,7 +219,7 @@ struct WeekPage: View {
     @ViewBuilder private func events(_ all: [DayRecord.Event]) -> some View {
         if all.isEmpty {
             Text(say("Tidak ada. Memori dan suhu aman sepanjang hari.", "None. Memory and temperature were fine all day."))
-                .font(.system(size: 12.5)).foregroundStyle(Theme.quiet.color).fixedSize(horizontal: false, vertical: true).padding(.top, 3)
+                .font(.system(size: Lettering.size(12.5))).foregroundStyle(Theme.quiet.color).fixedSize(horizontal: false, vertical: true).padding(.top, 3)
         }
         let shown = all.suffix(all.count > 4 ? 3 : 4)
         EventRows(events: Array(shown), onOpen: open).frame(maxWidth: 340, alignment: .leading)
@@ -227,11 +227,11 @@ struct WeekPage: View {
             Button { showsEvents = true } label: {
                 HStack(spacing: 4) {
                     Text(say("dan \(all.count - shown.count) kejadian sebelumnya", "and \(all.count - shown.count) earlier")).underline()
-                    Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .bold)).accessibilityHidden(true)
+                    Image(systemName: "chevron.down").font(.system(size: Lettering.size(9.5), weight: .bold)).accessibilityHidden(true)
                 }
-                .font(.system(size: 11.5)).foregroundStyle(Theme.quiet.color).contentShape(Rectangle())
+                .font(.system(size: Lettering.size(11.5))).foregroundStyle(Theme.quiet.color).roomy()
             }
-            .buttonStyle(.plain).padding(.top, 4)
+            .buttonStyle(.plain).padding(.vertical, -Roomy.extra).padding(.top, 4)
             .popover(isPresented: $showsEvents, arrowEdge: .trailing) { allEvents(all) }
         }
     }
@@ -260,7 +260,7 @@ struct WeekPage: View {
             text = text + Text(say(" Jingga adalah bagian ", " Orange is ")) + Text(top.name).fontWeight(.semibold) + Text(say(".", "."))
         }
         if week.change != nil { text = text + Text(say(" Garis putus-putus adalah hari yang sama minggu lalu.", " Dashed lines show the same day last week.")) }
-        return text.font(.system(size: 11)).foregroundStyle(Theme.quiet.color).lineLimit(1).frame(height: 14).padding(.leading, 2)
+        return text.font(.system(size: Lettering.size(11))).foregroundStyle(Theme.quiet.color).lineLimit(1).frame(height: 14).padding(.leading, 2)
     }
 }
 
@@ -291,9 +291,9 @@ private struct EventRows: View {
             Text(Format.clock(event.start)).fontWeight(.bold).monospacedDigit().frame(minWidth: 42, alignment: .leading).fixedSize()
             Text(event.title).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 0)
-            if opens { Image(systemName: "chevron.right").font(.system(size: 9.5, weight: .bold)).foregroundStyle(Theme.quiet.color).accessibilityHidden(true) }
+            if opens { Image(systemName: "chevron.right").font(.system(size: Lettering.size(9.5), weight: .bold)).foregroundStyle(Theme.quiet.color).accessibilityHidden(true) }
         }
-        .font(.system(size: 12.5)).frame(height: Self.height)
+        .font(.system(size: Lettering.size(12.5))).frame(height: Self.height)
         .overlay(alignment: .top) { if index > 0 { Rectangle().fill(Theme.grid.color).frame(height: 1) } }
         .background { RoundedRectangle(cornerRadius: 7).fill(Theme.focus.color.opacity(pointed == index ? 0.14 : 0)).padding(.horizontal, -8) }
         .contentShape(Rectangle())
@@ -319,7 +319,7 @@ private struct HourTubes: View {
 
     var body: some View {
         GeometryReader { area in
-            let step = area.size.width / 24, chosen = pointed ?? held
+            let step = area.size.width / 24, chosen = pointed ?? held, small = Lettering.size(11)
             Canvas { context, size in
                 let high = size.height - 16
                 for hour in 0..<24 {
@@ -337,7 +337,7 @@ private struct HourTubes: View {
                     context.stroke(shell, with: .color(chosen == hour ? Theme.ink.color : Theme.grid.color), lineWidth: chosen == hour ? held == hour ? 2 : 1.5 : 1)
                 }
                 for hour in [0, 6, 12, 18] {
-                    let text = Text(String(format: "%02d", hour) + say(".00", ":00")).font(.system(size: 10)).foregroundStyle(Theme.quiet.color)
+                    let text = Text(String(format: "%02d", hour) + say(".00", ":00")).font(.system(size: small)).foregroundStyle(Theme.quiet.color)
                     context.draw(text, at: CGPoint(x: CGFloat(hour) * step + 1, y: size.height), anchor: .bottomLeading)
                 }
             }

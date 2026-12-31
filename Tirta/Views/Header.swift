@@ -78,6 +78,9 @@ struct DashboardHeader: View {
             if week.isOff { line.link(say("Nyalakan", "Turn on")) { Preferences.shared.keepsWeek = true } }
         } else if let session = monitor.replay?.session {
             describe(session, &line)
+        } else if monitor.page == .now, !chosen, let muted = monitor.muted {
+            line.quiet(say("Saran ini tidak akan muncul lagi.", "This suggestion will not appear again."))
+            line.link(say("Urungkan", "Undo")) { monitor.unmute(muted) }
         } else if monitor.page == .now, !chosen, let advice = monitor.advice.first {
             describe(advice, &line)
         } else if let subject {
@@ -182,7 +185,7 @@ private struct PageSwitch: View {
         HStack(spacing: 0) {
             ForEach([(SystemMonitor.Page.now, say("Sekarang", "Now")), (.day, say("24 jam", "24 hours")), (.week, say("Minggu ini", "This week"))], id: \.0) { item, name in
                 Button { monitor.show(item) } label: {
-                    Text(name).font(.system(size: 12.5, weight: .semibold))
+                    Text(name).font(.system(size: Lettering.size(12.5), weight: .semibold))
                         .foregroundStyle(item == page ? Theme.ink.color : Theme.quiet.color)
                         .padding(.horizontal, 13).frame(height: 28)
                         .background {
@@ -229,7 +232,7 @@ private struct MoreMenu: View {
             Divider()
             Button(say("Pengaturan…", "Settings…")) { openSettings() }
         } label: {
-            Image(systemName: "ellipsis").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.ink.color)
+            Image(systemName: "ellipsis").font(.system(size: Lettering.size(13), weight: .bold)).foregroundStyle(Theme.ink.color)
                 .frame(width: 34, height: 34)
                 .background(Theme.glass.color.opacity(0.75), in: Circle())
                 .overlay { Circle().strokeBorder(Theme.grid.color) }
@@ -269,7 +272,7 @@ struct SessionList: View {
                 Spacer()
                 ForEach(["CPU", say("Suhu", "Temp"), say("Daya", "Power")], id: \.self) { Text($0).frame(width: 58, alignment: .trailing) }
             }
-            .font(.system(size: 11)).foregroundStyle(Theme.quiet.color)
+            .font(.system(size: Lettering.size(11))).foregroundStyle(Theme.quiet.color)
             .padding(.horizontal, 10).padding(.bottom, 6)
             ScrollView {
                 VStack(spacing: 2) { ForEach(sessions) { session in SessionRow(session: session, isOpen: session.id == opened?.id) { onOpen(session) } } }
@@ -305,9 +308,9 @@ private struct SessionRow: View {
         Button(action: onOpen) {
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(session.title).font(.system(size: 12.5, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                    Text(session.title).font(.system(size: Lettering.size(12.5), weight: .semibold)).lineLimit(1).truncationMode(.middle)
                     Text([when, session.name == nil ? nil : Format.precise(session.seconds), session.app].compactMap { $0 }.joined(separator: ", "))
-                        .font(.system(size: 11)).foregroundStyle(Theme.quiet.color).lineLimit(1)
+                        .font(.system(size: Lettering.size(11))).foregroundStyle(Theme.quiet.color).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 ForEach(Array([Format.percent(session.cpu), session.heat.map { "\(Int($0.rounded()))°" }, session.watts.map(Format.watts)].enumerated()), id: \.offset) { _, text in

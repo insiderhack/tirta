@@ -94,6 +94,10 @@ Akibat lainnya, proses pembantu macOS bernama `MTLCompilerService` (43 MB) ikut 
 xcodebuild -downloadComponent MetalToolchain
 ```
 
+**Koreksi, 31 Desember 2026.** Setelah dicoba, saran itu ternyata hampir tidak menolong. Dari 3,2 detik di pembukaan pertama, shader yang sudah jadi masih butuh 2,7 detik, karena sebagian besar waktunya dipakai GPU menerjemahkan kode itu untuk dirinya sendiri. Pembukaan berikutnya sama cepatnya, 0,01 detik, dan tidak membutuhkan proses pembantu di kedua cara.
+
+Yang dikerjakan: shader tetap berupa teks, tetapi disusun di luar thread utama. Animasi pembukanya tidak lagi tertahan, tangkinya muncul begitu siap, dan siapa pun tetap bisa membangun Tirta tanpa komponen tambahan.
+
 ### <a id="p6"></a>P6. Tirta menyebut dua angka memori untuk dirinya sendiri
 
 Tingkat: **rendah**. Ukuran perbaikan: kecil.

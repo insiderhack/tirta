@@ -35,7 +35,7 @@ struct WeekCanvas: NSViewRepresentable {
     func makeNSView(context: Context) -> MetalAnimationView<WeekRenderer> { MetalAnimationView(rate: 40) }
     func updateNSView(_ view: MetalAnimationView<WeekRenderer>, context: Context) {
         let still = reduceMotion
-        view.renderer?.input.withLock { [levels, load] in ($0.levels, $0.load, $0.still) = (levels, load, still) }
+        view.feed { [levels, load] in $0.input.withLock { ($0.levels, $0.load, $0.still) = (levels, load, still) } }
         view.still = still
     }
 }
@@ -104,7 +104,7 @@ final class WeekRenderer: NSObject, SceneRenderer {
             spin = (spin + drained * 9 * dt).truncatingRemainder(dividingBy: 2 * .pi)
         }
 
-        let layout = WeekLayout(size: input.surface.size), dark = input.surface.dark, width = Float(input.surface.size.width)
+        let layout = WeekLayout(size: input.surface.size), tone = input.surface.tone, width = Float(input.surface.size.width)
         var days = [Day]()
         for index in 0..<7 {
             let frame = layout.frame(index)
@@ -114,8 +114,8 @@ final class WeekRenderer: NSObject, SceneRenderer {
         let start = input.levels.firstIndex { $0 != nil } ?? 7
         var scene = Scene(
             view: SIMD4(Float(drawable.texture.width) / width, time, width, Float(input.surface.size.height)),
-            surface: Theme.surface.vector(dark: dark), glass: Theme.glass.vector(dark: dark), grid: Theme.grid.vector(dark: dark),
-            liquid: Theme.liquid.vector(dark: dark), focus: Theme.focus.vector(dark: dark),
+            surface: Theme.surface.vector(tone), glass: Theme.glass.vector(tone), grid: Theme.grid.vector(tone),
+            liquid: Theme.liquid.vector(tone), focus: Theme.focus.vector(tone),
             pipes: SIMD4(Float(layout.supply), Float(layout.sink.x), Float(layout.sink.y), spin),
             flow: SIMD4(inflow, drained, start == 0 ? Float(WeekLayout.axis) - 6 : Float(layout.x(start)) - 14, 0),
             days: (days[0], days[1], days[2], days[3], days[4], days[5], days[6]))

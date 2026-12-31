@@ -8,7 +8,7 @@ struct MiniCanvas: NSViewRepresentable {
     var reading: MiniReading
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    func makeNSView(context: Context) -> MetalAnimationView<MiniRenderer> { MetalAnimationView(rate: 30, isOpaque: false) }
+    func makeNSView(context: Context) -> MetalAnimationView<MiniRenderer> { MetalAnimationView(rate: 30, calm: 20, isOpaque: false) }
 
     func updateNSView(_ view: MetalAnimationView<MiniRenderer>, context: Context) {
         let still = reduceMotion
@@ -16,9 +16,11 @@ struct MiniCanvas: NSViewRepresentable {
             guard let gauge = reading.gauges[tank.item] else { return MiniWater.Goal() }
             return MiniWater.Goal(level: Float(gauge.level), hot: gauge.level > 0 ? Float(gauge.hot / gauge.level) : 0)
         }
-        view.renderer?.input.withLock { [plan, reading] in
-            ($0.plan, $0.goals, $0.still, $0.isReady, $0.isHot) = (plan, goals, still, reading.isReady, reading.isHot)
-            $0.traffic = SIMD2(MiniWater.flow(reading.network.incoming), MiniWater.flow(reading.network.outgoing))
+        view.feed { [plan, reading] in
+            $0.input.withLock {
+                ($0.plan, $0.goals, $0.still, $0.isReady, $0.isHot) = (plan, goals, still, reading.isReady, reading.isHot)
+                $0.traffic = SIMD2(MiniWater.flow(reading.network.incoming), MiniWater.flow(reading.network.outgoing))
+            }
         }
         view.still = still
     }
@@ -51,10 +53,13 @@ final class MiniRenderer: NSObject, SceneRenderer {
     private var buffers: [MTLBuffer?] = [nil, nil, nil], turn = 0
     private var smooth: MTLTexture?
     private var sketch = Sketch(), water: MiniWater?, drawn: MiniPlan?, wasReady = false
-    private var look = MiniArt.Look(dark: true), isDark = true, isHot = false
+    private var look = MiniArt.Look(Theme.Tone()), tone = Theme.Tone(), isHot = false
     private var stage: MiniArt.Stage?
     private var settled: [MiniWater.Goal] = [], flowing = SIMD2<Float>()
     private var time: Float = 0, lastTime = CACurrentMediaTime()
+    /// Lama airnya tenang. Lajunya baru turun setelah dua detik, supaya tidak naik turun di setiap pembacaan.
+    private var rest: Float = 0
+    var isCalm: Bool { rest > 2 }
 
     init?(device: MTLDevice) {
         do {
@@ -87,8 +92,8 @@ final class MiniRenderer: NSObject, SceneRenderer {
         guard let plan = input.plan, input.goals.count == plan.tanks.count, input.surface.size.width > 0 else { return }
         advance(input, plan, moment)
         guard let water else { return }
-        if isDark != input.surface.dark || isHot != input.isHot {
-            (isDark, isHot, look, stage) = (input.surface.dark, input.isHot, MiniArt.Look(dark: input.surface.dark), nil)
+        if tone != input.surface.tone || isHot != input.isHot {
+            (tone, isHot, look, stage) = (input.surface.tone, input.isHot, MiniArt.Look(input.surface.tone), nil)
         }
         let stage = stage ?? MiniArt.Stage(plan, look, isHot: isHot)
         self.stage = stage
@@ -143,5 +148,6 @@ final class MiniRenderer: NSObject, SceneRenderer {
         guard !input.still else { return }
         time = (time + dt).truncatingRemainder(dividingBy: 3600)
         water?.advance(dt, input.goals, traffic: input.traffic)
+        rest = water?.isCalm(input.goals, traffic: input.traffic) == true ? rest + dt : 0
     }
 }

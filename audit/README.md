@@ -23,6 +23,8 @@ Lima yang paling berpengaruh:
 
 Kabar baiknya, semua perbaikan di tahap pertama kecil, dan sudah dikerjakan di 0.3.5 beta. Urutannya ada di [Rencana perbaikan](4-rencana.md).
 
+**Keadaan sekarang.** Per 31 Desember 2026, 26 dari 31 temuan sudah beres. Empat sudah dikerjakan sebagian atau menunggu pemeriksaan (P1, P2, K6, K9), dan satu menunggu pengaturan di GitHub (K5).
+
 ## Isi
 
 | Dokumen | Isinya |

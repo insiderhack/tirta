@@ -12,7 +12,7 @@ struct Timeline: View {
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
             Button { replay.toggle() } label: {
-                Image(systemName: replay.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 14, weight: .bold))
+                Image(systemName: replay.isPlaying ? "pause.fill" : "play.fill").font(.system(size: Lettering.size(14), weight: .bold))
                     .frame(width: 38, height: 38)
                     .background(Theme.glass.color, in: Circle())
                     .overlay { Circle().strokeBorder(Theme.grid.color) }
@@ -29,7 +29,7 @@ struct Timeline: View {
                              : say("Riwayat baru mulai dicatat. Tunggu sekitar satu menit, lalu buka lagi.", "History has only just started. Wait about a minute, then open this again."))
                     }
                 }
-                .font(.system(size: 12.5)).foregroundStyle(Theme.quiet.color)
+                .font(.system(size: Lettering.size(12.5))).foregroundStyle(Theme.quiet.color)
                 .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
             } else {
                 track
@@ -37,7 +37,7 @@ struct Timeline: View {
             if !replay.episodes.isEmpty {
                 Button { showsEpisodes.toggle() } label: {
                     Label(say("\(replay.episodes.count) momen", replay.episodes.count == 1 ? "1 moment" : "\(replay.episodes.count) moments"), systemImage: "flag.fill")
-                        .font(.system(size: 12.5, weight: .semibold)).padding(.horizontal, 14).frame(height: 38)
+                        .font(.system(size: Lettering.size(12.5), weight: .semibold)).padding(.horizontal, 14).frame(height: 38)
                         .background(Theme.glass.color, in: Capsule())
                         .overlay { Capsule().strokeBorder(Theme.grid.color) }
                         .contentShape(Capsule())
@@ -50,7 +50,7 @@ struct Timeline: View {
                 let sessions = Sessions.shared.all
                 Button { showsSessions.toggle() } label: {
                     Text(say("\(sessions.count) rekaman", sessions.count == 1 ? "1 recording" : "\(sessions.count) recordings"))
-                        .font(.system(size: 12.5, weight: .semibold)).padding(.horizontal, 14).frame(height: 38)
+                        .font(.system(size: Lettering.size(12.5), weight: .semibold)).padding(.horizontal, 14).frame(height: 38)
                         .background(Theme.glass.color, in: Capsule())
                         .overlay { Capsule().strokeBorder(Theme.grid.color) }
                         .contentShape(Capsule())
@@ -103,7 +103,7 @@ struct Timeline: View {
         .spokenSlider(say("Garis waktu 24 jam", "24-hour timeline"), replay.moment.map { Format.moment($0.t) } ?? "") { replay.move($0 * 30) }
     }
 
-    private static let markSize: CGFloat = 17
+    private static let markSize: CGFloat = 17, targetSize: CGFloat = 24
 
     /// Yang berdempetan diwakili oleh yang terpenting; semuanya tetap ada di daftar.
     private func marks(_ width: CGFloat) -> [Episode] {
@@ -118,16 +118,17 @@ struct Timeline: View {
     private func mark(_ episode: Episode, _ width: CGFloat) -> some View {
         let isOpen = replay.index == episode.worst
         return Button { replay.open(episode) } label: {
-            Image(systemName: episode.symbol).font(.system(size: 8.5, weight: .bold))
+            Image(systemName: episode.symbol).font(.system(size: Lettering.size(9.5), weight: .bold))
                 .foregroundStyle(isOpen ? Theme.surface.color : Theme.ink.color)
                 .frame(width: Self.markSize, height: Self.markSize)
                 .background(isOpen ? Theme.ink.color : Theme.surface.color, in: Circle())
                 .overlay { Circle().strokeBorder(Theme.ink.color.opacity(pointed?.id == episode.id ? 1 : 0.45)) }
-                .contentShape(Circle())
+                // Sasaran kliknya lebih luas daripada gambarnya.
+                .frame(width: Self.targetSize, height: Self.targetSize).contentShape(Circle())
         }
         .buttonStyle(.plain)
         .onHover { inside in if inside { pointed = episode } else if pointed?.id == episode.id { pointed = nil } }
-        .offset(x: min(max(x(time(episode), width) - Self.markSize / 2, 0), width - Self.markSize), y: -Self.markSize / 2)
+        .offset(x: min(max(x(time(episode), width) - Self.markSize / 2, 0), width - Self.markSize) - (Self.targetSize - Self.markSize) / 2, y: -Self.targetSize / 2)
         .accessibilityLabel(episode.title + ", " + episode.when)
     }
 
@@ -137,7 +138,7 @@ struct Timeline: View {
             Text(episode.title).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
             Text(episode.when).monospacedDigit().foregroundStyle(Theme.quiet.color)
         }
-        .font(.system(size: 11))
+        .font(.system(size: Lettering.size(11)))
         .padding(.horizontal, 9).padding(.vertical, 4)
         .background(Theme.surface.color, in: RoundedRectangle(cornerRadius: 7))
         .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.grid.color) }
@@ -187,11 +188,11 @@ private struct EpisodeRow: View {
     var body: some View {
         Button(action: onSelect) {
             HStack(spacing: 10) {
-                Image(systemName: episode.symbol).font(.system(size: 14)).frame(width: 20)
+                Image(systemName: episode.symbol).font(.system(size: Lettering.size(14))).frame(width: 20)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(episode.title).font(.system(size: 12.5, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                    Text(episode.title).font(.system(size: Lettering.size(12.5), weight: .semibold)).lineLimit(1).truncationMode(.middle)
                     Text(episode.when)
-                        .font(.system(size: 11)).monospacedDigit().foregroundStyle(Theme.quiet.color)
+                        .font(.system(size: Lettering.size(11))).monospacedDigit().foregroundStyle(Theme.quiet.color)
                 }
                 Spacer(minLength: 0)
             }

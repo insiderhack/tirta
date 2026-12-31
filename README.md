@@ -52,6 +52,7 @@ Kebanyakan monitor sistem memberi Anda angka, lalu Anda sendiri yang mencari pen
 - ⌨️ **Bisa tanpa tetikus.** Semua halaman punya [tombolnya sendiri](#keyboard), dan isinya terbaca oleh VoiceOver. Tirta juga bisa dimunculkan dari aplikasi mana pun dengan pintasan pilihan Anda.
 - ⬇️ **Kabar versi baru.** Tirta memberi tahu dan membukakan halaman unduhannya. Tidak memasang apa pun sendiri.
 - 🌗 **Terang dan gelap.** Mengikuti tampilan macOS atau pilihan Anda, dengan warna utama yang diuji untuk buta warna.
+- 👓 **Mudah dibaca.** Tulisan kecilnya bisa dibesarkan di Pengaturan, dan warnanya menguat kalau **Tingkatkan kontras** menyala di macOS.
 - 🪶 **Berhenti saat tidak dilihat.** Animasi mati total ketika jendelanya ditutup.
 
 ## Cara membacanya
@@ -115,6 +116,7 @@ Klik **24 jam**, lalu geser garis waktunya atau tekan tombol putar. Bagian jingg
 - Tirta mencatat rata-rata setiap 10 detik: pemakaian, sensor, dan nama aplikasi yang paling banyak memakai CPU, memori, dan disk.
 - Catatannya disimpan di `~/Library/Application Support/io.github.insiderhack.Tirta/History`, sekitar 5-10 MB. Tidak dikirim ke mana pun, dan yang lewat 24 jam terhapus sendiri setelah Tirta menyala sejam.
 - Bisa dimatikan di **Pengaturan**; riwayat yang ada langsung dihapus.
+- Riwayat dan ringkasan mingguan tidak ikut dicadangkan Time Machine. Rekaman sesi ikut, karena memang untuk disimpan.
 - Supaya riwayatnya lengkap, nyalakan **Buka Tirta saat login** di tempat yang sama.
 
 ## Keyboard
@@ -141,7 +143,7 @@ Butuh macOS 14 atau lebih baru, Intel maupun Apple Silicon.
 1. Unduh file `Tirta-….zip` dari [halaman rilis](https://github.com/insiderhack/tirta/releases), lalu buka zip-nya.
 2. Pindahkan **Tirta** ke folder **Applications**.
 3. Buka Tirta. macOS akan memblokirnya, karena app ini belum disahkan (notarisasi) oleh Apple.
-4. Buka **System Settings → Privacy & Security**, gulir ke bawah, lalu klik **Open Anyway** di sebelah nama Tirta. Ini hanya perlu sekali.
+4. Buka **System Settings → Privacy & Security**, gulir ke bawah, lalu klik **Open Anyway** di sebelah nama Tirta. Ini perlu sekali untuk setiap versi, jadi juga setelah memperbarui.
 
 Kalau ragu, bangun sendiri dari kode sumbernya dengan cara di bawah.
 
@@ -161,6 +163,20 @@ Tekan **⌘R** di Xcode. Tidak perlu akun Apple Developer.
 
 Menutup jendela tidak mematikan app; ikonnya tetap ada di menu bar. Pilih **Keluar** di sana untuk berhenti.
 
+### Menghapus Tirta
+
+1. Di **Pengaturan → Catatan**, klik **Hapus…** di sebelah **Hapus semua catatan**. Riwayat, ringkasan mingguan, dan rekaman sesi hilang sekaligus.
+2. Di **Pengaturan → Umum**, matikan **Buka Tirta saat login**.
+3. Pilih **Keluar** di menu bar, lalu pindahkan Tirta dari folder **Applications** ke Tong Sampah.
+
+Yang tersisa hanya pilihan Anda di Pengaturan. Untuk menghapusnya juga, jalankan ini di Terminal:
+
+```sh
+defaults delete io.github.insiderhack.Tirta
+```
+
+Kalau Tirta sudah telanjur dihapus, catatannya ada di folder `io.github.insiderhack.Tirta` di dalam `~/Library/Application Support`. Folder itu boleh dibuang.
+
 ### Internet
 
 Tirta hanya memakai internet untuk satu hal: sekali sehari menanyakan daftar rilis ke GitHub. Tidak ada data Mac Anda yang ikut dikirim. GitHub hanya melihat alamat internet (IP) Anda, sama seperti saat membuka situsnya. Kalau gagal, pertanyaannya diulang sejam kemudian. Ini bisa dimatikan di **Pengaturan**.
@@ -173,6 +189,7 @@ Diukur di iMac Intel Core i5-10500T (12 thread), diperbarui tiap 2 detik:
 | --- | --- |
 | Dashboard terbuka | 12-18% dari **satu** thread, atau 1-1,5% dari seluruh CPU |
 | Dashboard ditutup | 0,5-0,8% dari satu thread, termasuk mencatat riwayat |
+| Ditambah jendela mini | 3-3,5% saat airnya tenang, sekitar 5% saat deras |
 | Memori | 50-80 MB |
 
 ## Di balik layar
@@ -238,7 +255,7 @@ File baru di folder `Tirta/` otomatis masuk ke project.
 
 ## Ikut membantu
 
-Laporan masalah dan pull request dipersilakan. Yang paling dibutuhkan saat ini: hasil uji di Mac lain, terutama Apple Silicon.
+Laporan masalah dan pull request dipersilakan. Untuk celah keamanan, ikuti [SECURITY.md](SECURITY.md). Yang paling dibutuhkan saat ini: hasil uji di Mac lain, terutama Apple Silicon.
 
 ## Pembuat
 

@@ -15,9 +15,11 @@ struct FlowCanvas: NSViewRepresentable {
         let series = channels.flatMap { [$0.incoming.values] + ($0.outgoing.map { [$0.values] } ?? []) }
         let scales = channels.map { Float($0.scale) }
         let still = reduceMotion
-        view.renderer?.input.withLock { [threads, samples, interval] in
-            $0.threads = threads
-            ($0.series, $0.scales, $0.samples, $0.interval, $0.still) = (series, scales, samples, interval, still)
+        view.feed { [threads, samples, interval] in
+            $0.input.withLock {
+                $0.threads = threads
+                ($0.series, $0.scales, $0.samples, $0.interval, $0.still) = (series, scales, samples, interval, still)
+            }
         }
         view.still = still
     }
@@ -103,14 +105,14 @@ final class FlowRenderer: NSObject, SceneRenderer {
         pass.colorAttachments[0].loadAction = .dontCare
         pass.colorAttachments[0].storeAction = .store
         guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
-        let layout = FlowLayout(size: input.surface.size), dark = input.surface.dark
+        let layout = FlowLayout(size: input.surface.size), tone = input.surface.tone
         var picture = plumbing.picture(layout, width: input.surface.size.width, live: travel)
         Plumbing.shared.withLock { [picture] in $0 = picture }
         let sink = Plumbing.sink(layout, input.surface.size.width)
         var scene = Scene(
             view: SIMD4(Float(drawable.texture.width) / Float(input.surface.size.width), time, Float(input.surface.size.width), Float(input.surface.size.height)),
-            surface: Theme.surface.vector(dark: dark), glass: Theme.glass.vector(dark: dark), grid: Theme.grid.vector(dark: dark),
-            first: Theme.liquid.vector(dark: dark), second: Theme.second.vector(dark: dark),
+            surface: Theme.surface.vector(tone), glass: Theme.glass.vector(tone), grid: Theme.grid.vector(tone),
+            first: Theme.liquid.vector(tone), second: Theme.second.vector(tone),
             level: level, travel: travel, timing: SIMD4(slide, Float(input.samples % 1024), Float(FlowLayout.live), 0),
             lefts: SIMD4(layout.plots.map { Float($0.minX) } + [0]), widths: SIMD4(layout.plots.map { Float($0.width) } + [0]),
             place: SIMD4(Float(layout.plots[0].minY), Float(layout.plots[0].height), plumbing.cpuTravel, plumbing.cpuArrived),

@@ -3,12 +3,16 @@ import SwiftUI
 /// Gaya huruf app: seperti papan di ruang mesin. Judul lebar dan tegas, angka tinggi dan ramping, satuan kecil.
 /// Semuanya dari keluarga huruf bawaan macOS, jadi tidak ada font yang perlu dibawa.
 enum Lettering {
-    static func title(_ size: CGFloat, _ weight: Font.Weight = .bold) -> Font { .system(size: size, weight: weight).width(.expanded) }
-    static func note(_ size: CGFloat, _ weight: Font.Weight = .medium) -> Font { .system(size: size, weight: weight).width(.condensed) }
+    /// Pilihan "Tulisan lebih besar". Hanya untuk tulisan kecil; judul dan angka besarnya sudah mudah dibaca.
+    static var scale: CGFloat { Preferences.shared.hasLargeText ? 1.15 : 1 }
+    static func size(_ size: CGFloat) -> CGFloat { size <= 16 ? size * scale : size }
+
+    static func title(_ size: CGFloat, _ weight: Font.Weight = .bold) -> Font { .system(size: Self.size(size), weight: weight).width(.expanded) }
+    static func note(_ size: CGFloat, _ weight: Font.Weight = .medium) -> Font { .system(size: Self.size(size), weight: weight).width(.condensed) }
 
     /// "4,6 GB" menjadi angka tebal dan satuan kecil yang redup, supaya angkanya terbaca lebih dulu.
     static func amount(_ text: String, _ size: CGFloat, ink: Color = Theme.ink.color, quiet: Color = Theme.quiet.color) -> Text {
-        let (value, unit) = split(text)
+        let (value, unit) = split(text), size = Self.size(size)
         return Text(value).font(.system(size: size, weight: .bold)).monospacedDigit().foregroundStyle(ink)
             + Text(unit.isEmpty ? "" : (unit == "%" ? unit : "\u{2009}" + unit))
                 .font(.system(size: size * 0.78, weight: .medium)).foregroundStyle(quiet)

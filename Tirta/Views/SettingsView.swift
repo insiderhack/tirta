@@ -11,6 +11,7 @@ struct SettingsView: View {
     @State private var problem: String?
     @State private var isRefused = false
     @State private var isTaken = HotKey.shared.isTaken
+    @State private var isErased = false
 
     var body: some View {
         TabView {
@@ -33,13 +34,13 @@ struct SettingsView: View {
                     Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 52, height: 52)
                     VStack(alignment: .leading, spacing: 7) {
                         Wordmark(height: 20)
-                        Text(AppInfo.version).font(.system(size: 11)).foregroundStyle(Theme.quiet.color)
+                        Text(AppInfo.version).font(.system(size: Lettering.size(11))).foregroundStyle(Theme.quiet.color)
                     }
                     Spacer(minLength: 0)
                     VStack(alignment: .trailing, spacing: 4) {
-                        Text(say("Dibuat oleh", "Made by")).font(.system(size: 11)).foregroundStyle(Theme.quiet.color)
-                        Text(AppInfo.author).font(.system(size: 12.5, weight: .semibold))
-                        Text("🇮🇩 Indonesia").font(.system(size: 11.5)).foregroundStyle(Theme.quiet.color)
+                        Text(say("Dibuat oleh", "Made by")).font(.system(size: Lettering.size(11))).foregroundStyle(Theme.quiet.color)
+                        Text(AppInfo.author).font(.system(size: Lettering.size(12.5), weight: .semibold))
+                        Text("🇮🇩 Indonesia").font(.system(size: Lettering.size(11.5))).foregroundStyle(Theme.quiet.color)
                     }
                     .lineLimit(1)
                     .accessibilityElement(children: .combine)
@@ -58,6 +59,10 @@ struct SettingsView: View {
                     Text(say("Gelap", "Dark")).tag(Preferences.Look.dark)
                 }
                 .pickerStyle(.segmented)
+                Toggle(isOn: $preferences.hasLargeText) {
+                    Text(say("Tulisan lebih besar", "Larger text"))
+                    Text(say("Untuk tulisan kecil di dashboard dan panel menu bar.", "For the small text in the dashboard and the menu bar panel."))
+                }
                 Picker(say("Angka di menu bar", "Number in the menu bar"), selection: $preferences.menuBar) {
                     Text("CPU").tag(Preferences.MenuBarItem.cpu)
                     Text(say("Memori", "Memory")).tag(Preferences.MenuBarItem.memory)
@@ -103,7 +108,7 @@ struct SettingsView: View {
                         Text(say("Data Mac Anda tidak ikut dikirim. GitHub hanya melihat alamat internet Anda, sama seperti saat membuka situsnya.",
                                  "Nothing about your Mac is sent. GitHub only sees your internet address, just as when you open its website."))
                     }
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                    .font(.system(size: Lettering.size(11))).foregroundStyle(.secondary)
                 }
                 if preferences.checksUpdates {
                     LabeledContent {
@@ -138,7 +143,7 @@ struct SettingsView: View {
             } footer: {
                 Text(say("Isi yang sama bisa diganti dengan klik kanan pada jendela mini. Klik dua kali untuk membuka dashboard.",
                          "You can also right-click the mini window to change this. Double-click it to open the dashboard."))
-                    .font(.system(size: 11)).foregroundStyle(Theme.quiet.color).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                    .font(.system(size: Lettering.size(11))).foregroundStyle(Theme.quiet.color).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }
@@ -157,9 +162,17 @@ struct SettingsView: View {
                              "One small note per day for the This week page, kept for 14 days. Turning this off deletes the notes right away."))
                 }
             } footer: {
-                Text(say("Semua catatan hanya ada di Mac ini dan tidak pernah dikirim ke mana pun. Rekaman sesi disimpan sampai Anda menghapusnya.",
-                         "All records stay on this Mac and are never sent anywhere. Session recordings are kept until you delete them."))
-                    .font(.system(size: 11)).foregroundStyle(Theme.quiet.color).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                Text(say("Semua catatan hanya ada di Mac ini dan tidak pernah dikirim ke mana pun. Rekaman sesi disimpan sampai Anda menghapusnya, dan ikut dicadangkan Time Machine; riwayat dan ringkasan mingguan tidak.",
+                         "All records stay on this Mac and are never sent anywhere. Session recordings are kept until you delete them, and Time Machine backs them up; the history and weekly summary are not backed up."))
+                    .font(.system(size: Lettering.size(11))).foregroundStyle(Theme.quiet.color).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Section {
+                LabeledContent {
+                    Button(say("Hapus…", "Delete…"), role: .destructive) { eraseRecords() }
+                } label: {
+                    Text(say("Hapus semua catatan", "Delete all records"))
+                    Text(isErased ? say("Sudah dihapus.", "Deleted.") : say("Riwayat 24 jam, ringkasan mingguan, dan rekaman sesi sekaligus.", "The 24-hour history, weekly summary and session recordings at once."))
+                }
             }
         }
     }
@@ -215,6 +228,21 @@ struct SettingsView: View {
         Task {
             let isAllowed = await Alerts.shared.allow()
             (preferences[keyPath: key], isRefused) = (isAllowed, !isAllowed)
+        }
+    }
+
+    private func eraseRecords() {
+        let alert = NSAlert()
+        alert.messageText = say("Hapus semua catatan?", "Delete all records?")
+        alert.informativeText = say("Riwayat 24 jam, ringkasan mingguan, dan semua rekaman sesi akan hilang dan tidak bisa dikembalikan. Pencatatan yang menyala mulai lagi dari kosong.",
+                                    "The 24-hour history, weekly summary and all session recordings will be gone and cannot be brought back. Anything still turned on starts again from empty.")
+        alert.addButton(withTitle: say("Hapus", "Delete")).hasDestructiveAction = true
+        // macOS hanya memasangkan Esc dengan tombol bertulisan "Cancel".
+        alert.addButton(withTitle: say("Batal", "Cancel")).keyEquivalent = "\u{1b}"
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        Task {
+            await monitor.eraseRecords()
+            isErased = true
         }
     }
 

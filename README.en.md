@@ -47,6 +47,7 @@ Most system monitors give you numbers and leave you to find the cause. Tirta giv
 - ⌨️ **Works without a mouse.** Every page has [its own keys](#keyboard), and VoiceOver can read it all. You can also bring up Tirta from any app with a shortcut you choose in Settings.
 - ⬇️ **News of new versions.** Tirta tells you and opens the download page. It never installs anything by itself.
 - 🌗 **Light and dark, Indonesian and English.** Follows your Mac, or choose in Settings.
+- 👓 **Easy to read.** Small text can be made larger in Settings, and colours get stronger when **Increase contrast** is on in macOS.
 - 🪶 **Stops when you are not looking.** Animation shuts down completely when the window is closed.
 
 ## How to read it
@@ -105,6 +106,7 @@ Click **24 hours**, then drag the timeline or press play. Orange means the Mac w
 - Tirta records a 10-second average: usage, sensors, and the names of the apps using the most CPU, memory and disk.
 - Records live in `~/Library/Application Support/io.github.insiderhack.Tirta/History` and take about 5-10 MB. They are never sent anywhere, and anything older than 24 hours deletes itself once Tirta has been running for an hour.
 - You can turn this off in **Settings**, which erases the history right away.
+- Time Machine does not back up the history or the weekly summary. It does back up session recordings, because those are meant to be kept.
 - For a complete history, turn on **Open Tirta at login** in the same place.
 
 ## Keyboard
@@ -129,7 +131,7 @@ Requires macOS 14 or later, Intel or Apple Silicon.
 1. Download `Tirta-….zip` from the [releases page](https://github.com/insiderhack/tirta/releases) and open it.
 2. Move **Tirta** to your **Applications** folder.
 3. Open Tirta. macOS will block it, because the app has not been notarized by Apple.
-4. Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to Tirta. You only do this once.
+4. Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to Tirta. You do this once for each version, so again after updating.
 
 Or build it yourself with Xcode 16 or later. No Apple Developer account is needed.
 
@@ -140,6 +142,20 @@ open Tirta.xcodeproj
 ```
 
 Closing the window does not quit the app; its icon stays in the menu bar. Choose **Quit** there to stop it.
+
+### Removing Tirta
+
+1. In **Settings → Records**, click **Delete…** next to **Delete all records**. The history, weekly summary and session recordings go at once.
+2. In **Settings → General**, turn off **Open Tirta at login**.
+3. Choose **Quit** in the menu bar, then move Tirta from **Applications** to the Trash.
+
+Only your choices in Settings remain. To delete those too, run this in Terminal:
+
+```sh
+defaults delete io.github.insiderhack.Tirta
+```
+
+If you have already deleted Tirta, its records are in the `io.github.insiderhack.Tirta` folder inside `~/Library/Application Support`. You can throw that folder away.
 
 ### Internet
 
@@ -153,6 +169,7 @@ Measured on an Intel Core i5-10500T iMac (12 threads), updating every 2 seconds:
 | --- | --- |
 | Dashboard open | 12-18% of **one** thread, or 1-1.5% of the whole CPU |
 | Dashboard closed | 0.5-0.8% of one thread, including recording history |
+| Plus the mini window | 3-3.5% while the water is calm, about 5% when it runs fast |
 | Memory | 50-80 MB |
 
 ## Limitations
@@ -163,7 +180,7 @@ Measured on an Intel Core i5-10500T iMac (12 threads), updating every 2 seconds:
 - **Not on the Mac App Store.** App Sandbox is off so other processes can be read, and grouping by app uses undocumented macOS functions.
 - **Sensors on Apple Silicon are untested.** Temperature, fans, power and battery appear only if the Mac reports them.
 
-For a map of the source files, see the [Indonesian README](README.md#di-balik-layar). Issues and pull requests are welcome in either language.
+For a map of the source files, see the [Indonesian README](README.md#di-balik-layar). Issues and pull requests are welcome in either language. For security problems, follow [SECURITY.md](SECURITY.md).
 
 ## Author
 

@@ -47,7 +47,7 @@ struct CreditsLine: View {
             Spacer(minLength: 12)
             CreatorLink()
         }
-        .font(.system(size: 11)).foregroundStyle(Theme.quiet.color)
+        .font(.system(size: Lettering.size(11))).foregroundStyle(Theme.quiet.color)
         .lineLimit(1)
     }
 
@@ -71,7 +71,7 @@ struct UpdateLink: View {
         if let newer = Updates.shared.newer {
             Link(destination: newer.url) {
                 Label(say("Versi \(newer.version) tersedia", "Version \(newer.version) available"), systemImage: "arrow.down.circle.fill")
-                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.ink.color)
+                    .font(.system(size: Lettering.size(11), weight: .semibold)).foregroundStyle(Theme.ink.color)
                     .padding(.horizontal, 8).frame(height: 18)
                     .background(Theme.focus.color.opacity(0.28), in: Capsule())
                     .contentShape(Capsule())
@@ -96,7 +96,8 @@ struct CreditLink: View {
     }
 
     var body: some View {
-        Link(destination: url) { if hasHalo { Text(title).underline(hovered).frostHalo() } else { Text(title).underline(hovered) } }
+        Link(destination: url) { Group { if hasHalo { Text(title).underline(hovered).frostHalo() } else { Text(title).underline(hovered) } }.roomy() }
+            .padding(.vertical, -Roomy.extra)
             .foregroundStyle(hovered ? Theme.ink.color : tone)
             .onHover { hovered = $0 }
             .help(help)
@@ -113,8 +114,9 @@ struct GitHubLink: View {
                 Image("GitHubMark").resizable().frame(width: 11, height: 11)
                 Text("GitHub").fontWeight(.semibold).underline(hovered)
             }
-            .contentShape(Rectangle())
+            .roomy()
         }
+        .padding(.vertical, -Roomy.extra)
         .buttonStyle(.plain)
         .foregroundStyle(Theme.ink.color)
         .onHover { hovered = $0 }
@@ -134,8 +136,9 @@ struct CreatorLink: View {
                 Text(AppInfo.author).fontWeight(.semibold).foregroundStyle(Theme.ink.color).underline(hovered)
                 Text("🇮🇩")
             }
-            .contentShape(Rectangle())
+            .roomy()
         }
+        .padding(.vertical, -Roomy.extra)
         .buttonStyle(.plain)
         .onHover { hovered = $0 }
         .help(say("Buka @\(AppInfo.account) di GitHub", "Open @\(AppInfo.account) on GitHub"))

@@ -12,7 +12,7 @@ struct Backdrop: NSViewRepresentable {
         MetalAnimationView(rate: 20)
     }
     func updateNSView(_ view: MetalAnimationView<BackdropRenderer>, context: Context) {
-        view.renderer?.input.withLock { [reduceMotion] in $0.still = reduceMotion }
+        view.feed { [reduceMotion] in $0.input.withLock { $0.still = reduceMotion } }
         view.still = reduceMotion
     }
 
@@ -24,9 +24,9 @@ struct Backdrop: NSViewRepresentable {
             // Semua kecepatan di shader kelipatan 0,01, jadi satu putaran penuh menyambung lagi dengan mulus.
             let phase = still ? 0 : Float(time.truncatingRemainder(dividingBy: 200 * .pi))
             place = SIMD4(Float(surface.origin.x), Float(surface.origin.y), phase, 0)
-            self.surface = Theme.surface.vector(dark: surface.dark)
-            current = Theme.current.vector(dark: surface.dark)
-            shade = Theme.shade.vector(dark: surface.dark)
+            self.surface = Theme.surface.vector(surface.tone)
+            current = Theme.current.vector(surface.tone)
+            shade = Theme.shade.vector(surface.tone)
         }
     }
 

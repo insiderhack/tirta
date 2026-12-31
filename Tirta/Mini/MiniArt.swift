@@ -10,15 +10,16 @@ enum MiniArt {
         fileprivate let water, hot, second, lit, hotLit, edge, inside, steel, steelLit, mark, plate: Sketch.Paint
         fileprivate let dark: Bool
 
-        init(dark: Bool) {
+        init(_ tone: Theme.Tone) {
+            let dark = tone.dark, line: Float = tone.strong ? 1 : 0.42
             func paint(_ hex: UInt32, _ alpha: Float = 1) -> Sketch.Paint {
                 SIMD4(Float(hex >> 16 & 0xFF) / 255, Float(hex >> 8 & 0xFF) / 255, Float(hex & 0xFF) / 255, alpha)
             }
             self.dark = dark
-            (water, hot, second) = (Theme.liquid.vector(dark: dark), Theme.focus.vector(dark: dark), Theme.second.vector(dark: dark))
+            (water, hot, second) = (Theme.liquid.vector(tone), Theme.focus.vector(tone), Theme.second.vector(tone))
             lit = paint(dark ? 0xBFE0FF : 0xD8ECFF)
             hotLit = paint(dark ? 0xFFD0B0 : 0xFFE2CF)
-            edge = dark ? paint(0x96ACC6, 0.42) : paint(0x465F7D, 0.42)
+            edge = dark ? paint(0x96ACC6, line) : paint(0x465F7D, line)
             inside = dark ? paint(0x080D14, 0.42) : paint(0xFFFFFF, 0.42)
             steel = paint(dark ? 0x3C4B5E : 0x8496A9)
             steelLit = paint(dark ? 0x8CA3BC : 0xD5E0EB)

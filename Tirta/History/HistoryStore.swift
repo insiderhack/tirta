@@ -85,7 +85,9 @@ actor HistoryStore {
     /// Baris yang memperkenalkan nomor aplikasi. Nomor yang sama boleh diperkenalkan ulang; yang terakhir berlaku.
     private struct Entry: Codable { var i: Int; var name: Name }
 
-    static let shared = HistoryStore(URL.applicationSupportDirectory.appending(path: (Bundle.main.bundleIdentifier ?? "Tirta") + "/History", directoryHint: .isDirectory))
+    static let shared = HistoryStore(URL.applicationSupportDirectory.appending(path: (Bundle.main.bundleIdentifier ?? "Tirta") + "/History", directoryHint: .isDirectory)) {
+        UserDefaults.standard.object(forKey: "keepsHistory") as? Bool ?? true
+    }
     static let span = 86_400.0, pace = 10.0
     /// Catatan ditulis bersama-sama tiap menit, supaya disk tidak dibangunkan terus.
     private static let batch = 6
@@ -93,6 +95,9 @@ actor HistoryStore {
     private static let most = 360
 
     private let folder: URL
+    /// Ditanyakan lagi tepat sebelum menyimpan. Pilihannya bisa saja dimatikan selama sensornya dibaca, dan catatan yang
+    /// menyusul setelah penghapusan tidak akan pernah dibersihkan.
+    private let isKept: @Sendable () -> Bool
     private var pending: [Moment] = []
     /// Catatan baru sejak penulisan terakhir dicoba.
     private var fresh = 0
@@ -109,10 +114,11 @@ actor HistoryStore {
     private var numbers: [Name: Int] = [:]
     private var names: [Name] = []
 
-    init(_ folder: URL) { self.folder = folder }
+    init(_ folder: URL, isKept: @escaping @Sendable () -> Bool = { true }) { (self.folder, self.isKept) = (folder, isKept) }
 
     /// `apps` = aplikasi yang tercatat beserta namanya; nomornya ditentukan di sini.
     func add(_ moment: Moment, apps: [AppUsage], at instant: ContinuousClock.Instant = .now) {
+        guard isKept() else { return }
         isSettled = clock.isSettled(moment.t, instant)
         var moment = moment
         moment.apps = apps.map { app in
@@ -131,6 +137,7 @@ actor HistoryStore {
     }
 
     func flush() {
+        guard isKept() else { return erase() }
         fresh = 0
         guard let last = pending.last else { return }
         let encoder = JSONEncoder()
@@ -202,6 +209,8 @@ actor HistoryStore {
         (pending, fresh) = ([], 0)
         (hour, introduced) = (-1, [])
         for file in files() { try? FileManager.default.removeItem(at: file.url) }
+        // Hanya berhasil kalau sudah kosong.
+        rmdir(folder.path)
     }
 
     /// Membaca dari disk. Dipanggil hanya saat dibutuhkan, jadi riwayatnya tidak memenuhi memori.

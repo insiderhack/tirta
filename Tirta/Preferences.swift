@@ -82,6 +82,9 @@ final class Preferences {
         }
     }
 
+    /// Tulisan kecil di dashboard dan panel menu bar dibesarkan sedikit.
+    var hasLargeText: Bool { didSet { UserDefaults.standard.set(hasLargeText, forKey: "hasLargeText") } }
+
     var menuBar: MenuBarItem { didSet { UserDefaults.standard.set(menuBar.rawValue, forKey: "menuBar") } }
 
     /// Satu-satunya hal yang membuat Tirta memakai internet.
@@ -97,6 +100,7 @@ final class Preferences {
         language = saved("language") ?? .system
         look = saved("look") ?? .system
         menuBar = saved("menuBar") ?? .cpu
+        hasLargeText = UserDefaults.standard.bool(forKey: "hasLargeText")
         // Sampai 0.3.0 isinya hanya satu, disimpan di "miniItem".
         let items = UserDefaults.standard.stringArray(forKey: "miniItems")?.compactMap(MiniItem.init) ?? []
         miniItems = items.isEmpty ? saved("miniItem").map { [$0] } ?? [.cpu, .memory] : Set(items)

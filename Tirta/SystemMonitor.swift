@@ -165,6 +165,8 @@ final class SystemMonitor {
     private(set) var verdict = Verdict(Frame())
     /// Saran yang sedang berlaku; yang terpenting di depan.
     private(set) var advice: [Advice] = []
+    /// Saran yang baru saja dimatikan; selama beberapa detik masih bisa diurungkan.
+    private(set) var muted: Advice?
     /// Isi jendela mini; terpisah karena alasan yang sama dengan menu bar.
     private(set) var mini = MiniReading()
     /// Isi menu bar; terpisah supaya menu bar tidak ikut render ulang tiap tick.
@@ -248,6 +250,29 @@ final class SystemMonitor {
     func mute(_ advice: Advice) {
         Preferences.shared.mutedAdvice.append(advice.id)
         self.advice.removeAll { $0.id == advice.id }
+        muted = advice
+        Spoken.tell(say("Saran ini tidak akan muncul lagi. Bisa diurungkan sebentar.", "This suggestion will not appear again. You can undo this for a moment."))
+        Task {
+            try? await Task.sleep(for: .seconds(10))
+            if muted == advice { muted = nil }
+        }
+    }
+
+    func unmute(_ advice: Advice) {
+        Preferences.shared.mutedAdvice.removeAll { $0 == advice.id }
+        muted = nil
+        if !self.advice.contains(where: { $0.id == advice.id }) { self.advice.insert(advice, at: 0) }
+    }
+
+    /// Menghapus riwayat, catatan mingguan, dan rekaman. Yang pencatatannya menyala mulai lagi dari kosong.
+    func eraseRecords() async {
+        show(.now)
+        detail = nil
+        (watch, advisor, advice, muted) = (MemoryWatch(), Advisor(), [], nil)
+        buffer.rise = nil
+        Sessions.shared.removeAll()
+        WeekLog.shared.erase()
+        await HistoryStore.shared.erase()
     }
 
     init() {
@@ -257,7 +282,8 @@ final class SystemMonitor {
         WeekLog.shared.start()
         // Supaya kenaikan memori yang dimulai sebelum Tirta dibuka ulang tetap terlihat.
         Task {
-            guard Preferences.shared.keepsHistory else { return }
+            // Sisa dari sebelum dimatikan, misalnya kalau Tirta berhenti mendadak saat itu.
+            guard Preferences.shared.keepsHistory else { return await HistoryStore.shared.erase() }
             let past = await HistoryStore.shared.load(span: MemoryWatch.span)
             var watch = MemoryWatch()
             for moment in past.moments { watch.add(moment, past.names) }

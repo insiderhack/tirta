@@ -203,10 +203,19 @@ extension View {
 struct LinkText: View {
     var text: String
     var action: () -> Void
+    @State private var pointed = false
 
     var body: some View {
-        Button(action: action) { Text(text).fontWeight(.semibold).underline().foregroundStyle(Theme.ink.color).contentShape(Rectangle()) }
-            .buttonStyle(.plain)
-            .onHover { inside in if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() } }
+        Button(action: action) { Text(text).fontWeight(.semibold).underline().foregroundStyle(Theme.ink.color).roomy() }
+            .buttonStyle(.plain).padding(.vertical, -Roomy.extra)
+            .onHover(perform: point)
+            // Tautannya bisa hilang begitu diklik, tanpa sempat ditinggalkan kursor.
+            .onDisappear { point(false) }
+    }
+
+    private func point(_ inside: Bool) {
+        guard inside != pointed else { return }
+        pointed = inside
+        if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
     }
 }

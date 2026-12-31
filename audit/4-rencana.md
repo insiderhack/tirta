@@ -27,7 +27,9 @@ Dikerjakan 31 Desember 2026 dan diterbitkan sebagai 0.3.5 beta. Dua butir belum 
 
 ## Tahap 2: yang paling terasa bagi pengguna
 
-Lima butir pertama dikerjakan 31 Desember 2026 dan diterbitkan sebagai 0.4.0 beta. Kecepatannya diukur dengan riwayat 24 jam yang sama (8.529 catatan), kode lama dan baru bergantian, tiga kali, dan isi yang terbaca sama persis:
+Lima butir pertama dikerjakan 31 Desember 2026 dan diterbitkan sebagai 0.4.0 beta. Dua butir terakhir dikerjakan di hari yang sama bersama tahap 3, dan hasilnya ada di sana.
+
+Kecepatannya diukur dengan riwayat 24 jam yang sama (8.529 catatan), kode lama dan baru bergantian, tiga kali, dan isi yang terbaca sama persis:
 
 | | Sebelum | Sesudah |
 | --- | --- | --- |
@@ -40,25 +42,40 @@ Lima butir pertama dikerjakan 31 Desember 2026 dan diterbitkan sebagai 0.4.0 bet
 - [x] **[U8](3-ui-ux.md#u8)** Kejadian mingguan bisa diklik.
 - [x] **[P3](1-performa.md#p3)** Geseran garis waktu lebih ringan. *Selesai kalau* satu langkah di bawah 3 milidetik.
 - [x] **[P4](1-performa.md#p4)** Riwayat terbuka lebih cepat. *Selesai kalau* 24 jam terbaca di bawah setengah detik.
-- [ ] **[P1](1-performa.md#p1)** Laju gambar jendela mini mengikuti arusnya. Perlu dinilai dengan mata.
-- [ ] **[K7](2-keamanan.md#k7)** Penghapusan yang tuntas, dan cara menghapus Tirta.
+- [ ] **[P1](1-performa.md#p1)** Laju gambar jendela mini mengikuti arusnya. Sudah dikerjakan dan terukur, tetapi kehalusannya masih perlu dinilai dengan mata.
+- [x] **[K7](2-keamanan.md#k7)** Penghapusan yang tuntas, dan cara menghapus Tirta.
 
 ## Tahap 3: penyempurnaan
 
-- [ ] **[U9](3-ui-ux.md#u9)** dan **[U11](3-ui-ux.md#u11)** Muat di layar kecil, dengan tulisan yang bisa diperbesar.
-- [ ] **[P5](1-performa.md#p5)** dan **[P6](1-performa.md#p6)** Shader disusun saat build. Angka memorinya ikut beres.
-- [ ] **[U10](3-ui-ux.md#u10)** "Jangan ingatkan" bisa diurungkan.
-- [ ] **[U12](3-ui-ux.md#u12)** Mengikuti **Tingkatkan kontras** di macOS.
-- [ ] **[P7](1-performa.md#p7)** "Kurangi gerakan" benar-benar diam.
+Dikerjakan 31 Desember 2026 dan diterbitkan sebagai 0.5.0 beta. Diukur di iMac Intel Core i5-10500T, kode 0.4.1 dan kode baru dengan data yang sama, dari **satu** thread:
+
+| | 0.4.1 | Sesudah |
+| --- | --- | --- |
+| Pembukaan pertama, thread utama tertahan paling lama | 4,97 detik | 0,52 detik |
+| Menggambar jendela mini saat airnya tenang | 5,28% | 3,23% |
+| Menggambar jendela mini saat airnya deras | 5,13% | 5,15% |
+| Gambar per detik dengan **Kurangi gerakan**, saat tidak ada yang berubah | 5 | 0 |
+| Tinggi terkecil jendela dashboard | 828 titik | 700 titik |
+
+Yang belum teruji:
+
+- **Tingkatkan kontras** dan **Kurangi gerakan** diuji dengan memaksanya dari dalam program uji, bukan lewat sakelar di macOS.
+- Pembukaan pertama baru diukur sekali untuk setiap versi, karena macOS mengingat hasilnya sesudah itu.
+
+- [x] **[U9](3-ui-ux.md#u9)** dan **[U11](3-ui-ux.md#u11)** Muat di layar kecil, dengan tulisan yang bisa diperbesar.
+- [x] **[P5](1-performa.md#p5)** dan **[P6](1-performa.md#p6)** Shader disusun di latar belakang, bukan saat build seperti saran semula. Angka memorinya dibereskan sendiri.
+- [x] **[U10](3-ui-ux.md#u10)** "Jangan ingatkan" bisa diurungkan.
+- [x] **[U12](3-ui-ux.md#u12)** Mengikuti **Tingkatkan kontras** di macOS.
+- [x] **[P7](1-performa.md#p7)** "Kurangi gerakan" benar-benar diam.
 
 ## Tanpa mengubah aplikasi
 
 - [ ] **[K5](2-keamanan.md#k5)** Passkey, immutable releases, dan aturan cabang di GitHub.
-- [ ] **[K9](2-keamanan.md#k9)** `SECURITY.md` dan jalur lapor pribadi.
-- [ ] **[K11](2-keamanan.md#k11)** dan **[P8](1-performa.md#p8)** README: "sekali untuk setiap versi", biaya jendela mini, dan gambar terbaru.
+- [ ] **[K9](2-keamanan.md#k9)** `SECURITY.md` dan jalur lapor pribadi. `SECURITY.md` sudah ada; jalur pribadinya masih harus dinyalakan di GitHub.
+- [x] **[K11](2-keamanan.md#k11)** dan **[P8](1-performa.md#p8)** README: "sekali untuk setiap versi", biaya jendela mini, dan gambar terbaru.
 
 ## Yang perlu diputuskan dulu
 
-1. **Rekaman sesi di Time Machine ([K10](2-keamanan.md#k10)).** Tetap ikut dicadangkan, atau disamakan dengan riwayat?
-2. **Kehalusan jendela mini ([P1](1-performa.md#p1)).** Seberapa rendah laju gambarnya sampai airnya mulai terasa patah-patah? Ini hanya bisa dijawab dengan melihatnya.
+1. **Rekaman sesi di Time Machine ([K10](2-keamanan.md#k10)).** Untuk sementara tetap ikut dicadangkan, karena rekaman memang untuk disimpan. Ini sekarang tertulis di Pengaturan dan README, dan masih bisa diubah.
+2. **Kehalusan jendela mini ([P1](1-performa.md#p1)).** Sekarang 30 gambar per detik saat deras dan 20 saat tenang. Apakah 20 masih terasa halus? Ini hanya bisa dijawab dengan melihatnya.
 3. **Notarisasi ([K5](2-keamanan.md#k5)).** Butuh akun Apple Developer berbayar. Manfaatnya baru terasa kalau penggunanya bertambah.

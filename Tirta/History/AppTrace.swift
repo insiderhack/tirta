@@ -55,7 +55,7 @@ struct AppDetail: View {
                 HourMarks(start: trace.start, end: trace.end).frame(height: 12).padding(.top, -8)
                 Text(say("Klik grafik untuk melihat seluruh Mac pada waktu itu, atau pilih dengan panah kiri dan kanan lalu tekan Return. Kosong berarti aplikasi ini tidak termasuk yang terbesar, atau Tirta tidak berjalan.",
                          "Click a chart to see the whole Mac at that time, or pick one with the left and right arrows and press Return. Blank means this app was not among the largest, or Tirta was not running."))
-                    .font(.system(size: 11)).foregroundStyle(Theme.quiet.color).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: Lettering.size(11))).foregroundStyle(Theme.quiet.color).fixedSize(horizontal: false, vertical: true)
             } else if trace != nil, !Preferences.shared.keepsHistory {
                 HistoryOff().fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, minHeight: 60)
             } else {
@@ -63,7 +63,7 @@ struct AppDetail: View {
                     .foregroundStyle(Theme.quiet.color).frame(maxWidth: .infinity, minHeight: 60)
             }
         }
-        .font(.system(size: 12))
+        .font(.system(size: Lettering.size(12)))
         .padding(18)
         .frame(width: Self.width + 36)
         .foregroundStyle(Theme.ink.color)
@@ -151,7 +151,7 @@ struct HourMarks: View {
     var body: some View {
         GeometryReader { area in
             ForEach(marks(area.size.width), id: \.x) { mark in
-                Text(mark.text).font(.system(size: 10)).monospacedDigit().foregroundStyle(Theme.quiet.color)
+                Text(mark.text).font(.system(size: Lettering.size(11))).monospacedDigit().foregroundStyle(Theme.quiet.color)
                     .fixedSize().position(x: mark.x, y: area.size.height / 2)
             }
         }

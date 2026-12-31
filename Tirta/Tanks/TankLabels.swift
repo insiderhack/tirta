@@ -4,7 +4,8 @@ import SwiftUI
 ///
 /// Gerakannya dijalankan Core Animation, bukan SwiftUI: label meluncur halus tanpa membebani CPU app ini.
 struct TankLabels: NSViewRepresentable {
-    static let rowHeight: CGFloat = 30
+    /// Barisnya merapat di tangki yang pendek.
+    private static func rowHeight(_ count: Int, _ frame: CGRect) -> CGFloat { min(30, max(20, ((frame.height + 4) / CGFloat(max(count, 1))).rounded(.down))) }
     var tank: Tank
     var frame: CGRect
     var focus: String?
@@ -20,12 +21,13 @@ struct TankLabels: NSViewRepresentable {
 
     /// Label ditaruh sejajar lapisannya, lalu digeser seperlunya supaya tidak bertumpuk.
     private static func places(_ tank: Tank, _ frame: CGRect) -> [LabelColumn.Place] {
+        let rowHeight = rowHeight(tank.layers.count, frame)
         var bottom = tank.layers.reduce(0) { $0 + $1.fraction }
         var rows = tank.layers.map { layer in
             let middle = bottom - layer.fraction / 2
             bottom -= layer.fraction
             let y = frame.maxY - frame.height * CGFloat(middle)
-            return LabelColumn.Place(layer: layer, anchor: y, y: y)
+            return LabelColumn.Place(layer: layer, anchor: y, y: y, height: rowHeight)
         }
         let half = rowHeight / 2
         for index in rows.indices {
@@ -37,20 +39,20 @@ struct TankLabels: NSViewRepresentable {
             rows[index].y = min(rows[index].y, most)
         }
         // Dibulatkan ke titik penuh supaya teksnya tajam.
-        return rows.map { .init(layer: $0.layer, anchor: $0.anchor.rounded(), y: $0.y.rounded()) }
+        return rows.map { .init(layer: $0.layer, anchor: $0.anchor.rounded(), y: $0.y.rounded(), height: rowHeight) }
     }
 
     /// Tempat baris "Aplikasi lain" di area tangki; daftar isinya menunjuk ke sini.
     static func othersRow(_ tank: Tank, _ frame: CGRect) -> CGRect? {
         places(tank, frame).first { $0.layer.opens }.map {
-            CGRect(x: frame.maxX + 1 + LabelColumn.leaderWidth, y: $0.y - rowHeight / 2,
-                   width: TankLayout.labels - LabelColumn.leaderWidth, height: rowHeight)
+            CGRect(x: frame.maxX + 1 + LabelColumn.leaderWidth, y: $0.y - $0.height / 2,
+                   width: TankLayout.labels - LabelColumn.leaderWidth, height: $0.height)
         }
     }
 }
 
 final class LabelColumn: NSView {
-    struct Place { var layer: TankLayer, anchor, y: CGFloat }
+    struct Place { var layer: TankLayer, anchor, y, height: CGFloat }
     private final class Row {
         let host: NSHostingView<TankLabelRow>
         let leader = CAShapeLayer()
@@ -96,8 +98,8 @@ final class LabelColumn: NSView {
         for place in places {
             let content = TankLabelRow(layer: place.layer, highlighted: place.layer.id == focus, onHover: onHover,
                                        onSelect: { [weak self] in self?.onSelect($0) }, onDetail: { [weak self] in self?.onDetail($0) })
-            let spot = NSRect(x: Self.leaderWidth, y: place.y - TankLabels.rowHeight / 2,
-                              width: TankLayout.labels - Self.leaderWidth + 4, height: TankLabels.rowHeight)
+            let spot = NSRect(x: Self.leaderWidth, y: place.y - place.height / 2,
+                              width: TankLayout.labels - Self.leaderWidth + 4, height: place.height)
             if let row = rows[place.layer.id] {
                 if !row.host.rootView.looksSame(as: content) { row.host.rootView = content }
                 if row.host.frame != spot {
@@ -209,7 +211,7 @@ struct TankLabelRow: View {
             Spacer(minLength: 4)
             Lettering.amount(layer.amount, 13.5, ink: layer.isApp ? Theme.ink.color : Theme.quiet.color).lineLimit(1).fixedSize()
         }
-        .font(.system(size: 12.5))
+        .font(.system(size: Lettering.size(12.5)))
         .foregroundStyle(layer.isApp || pointed ? Theme.ink.color : Theme.quiet.color)
         .padding(.horizontal, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -241,7 +243,7 @@ struct TankLabelRow: View {
         switch layer.kind {
         case .app(let path?): Image(nsImage: AppIcons.icon(path)).resizable()
         case .app: Image(systemName: "gearshape")
-        case .others: Image(systemName: pointed ? "chevron.right.circle.fill" : "chevron.right.circle").font(.system(size: 15))
+        case .others: Image(systemName: pointed ? "chevron.right.circle.fill" : "chevron.right.circle").font(.system(size: Lettering.size(15)))
         default: Image(systemName: "apple.logo")
         }
     }

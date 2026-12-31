@@ -22,7 +22,7 @@ struct OthersList: View {
                     Lettering.amount(layer.amount, 16)
                 }
                 Text(say("\(apps.count) aplikasi dan proses. Klik satu untuk menyorotnya.", "\(apps.count) apps and processes. Click one to highlight it."))
-                    .font(.system(size: 11)).foregroundStyle(Theme.quiet.color)
+                    .font(.system(size: Lettering.size(11))).foregroundStyle(Theme.quiet.color)
             }
             .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 10)
             Divider()
@@ -35,7 +35,7 @@ struct OthersList: View {
                 .padding(.vertical, 6).padding(.horizontal, 8)
                 if layer.unlisted > 0 {
                     Text(say("Ditambah \(layer.unlisted) aplikasi kecil yang rinciannya tidak dicatat.", "Plus \(layer.unlisted) smaller apps whose details were not recorded."))
-                        .font(.system(size: 11)).foregroundStyle(Theme.quiet.color).padding(.horizontal, 16).padding(.bottom, 10)
+                        .font(.system(size: Lettering.size(11))).foregroundStyle(Theme.quiet.color).padding(.horizontal, 16).padding(.bottom, 10)
                 }
             }
             .onHover { held = $0 ? layer.members.map(\.id) : nil }
@@ -75,9 +75,9 @@ private struct OthersRow: View {
                 }
                 .frame(width: 20, height: 20)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(app.name).font(.system(size: 12.5, weight: .medium)).lineLimit(1).truncationMode(.middle)
+                    Text(app.name).font(.system(size: Lettering.size(12.5), weight: .medium)).lineLimit(1).truncationMode(.middle)
                     Text(say("\(app.processes) proses", app.processes == 1 ? "1 process" : "\(app.processes) processes") + ", " + (isCPU ? memory + say(" memori", " memory") : cpu + " CPU"))
-                        .font(.system(size: 10.5)).monospacedDigit().foregroundStyle(Theme.quiet.color).lineLimit(1)
+                        .font(.system(size: Lettering.size(11))).monospacedDigit().foregroundStyle(Theme.quiet.color).lineLimit(1)
                 }
                 Spacer(minLength: 6)
                 Lettering.amount(isCPU ? cpu : memory, 13.5).lineLimit(1).fixedSize()

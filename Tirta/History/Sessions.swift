@@ -102,6 +102,14 @@ final class Sessions {
         save()
     }
 
+    /// Rekaman yang sedang berjalan ikut dibatalkan.
+    func removeAll() {
+        (all, began) = ([], nil)
+        Aside.erase(file)
+        save()
+        rmdir(file.deletingLastPathComponent().path)
+    }
+
     private func save() {
         let folder = file.deletingLastPathComponent(), files = FileManager.default
         if all.isEmpty { try? files.removeItem(at: file); return }

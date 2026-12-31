@@ -14,8 +14,10 @@ struct TankCanvas: NSViewRepresentable {
 
     func updateNSView(_ view: MetalAnimationView<TankRenderer>, context: Context) {
         let still = reduceMotion
-        view.renderer?.input.withLock { [tanks, focus, thermal, powerPlates] in
-            ($0.tanks, $0.focus, $0.thermal, $0.powerPlates, $0.still) = (tanks, focus, thermal, powerPlates, still)
+        view.feed { [tanks, focus, thermal, powerPlates] in
+            $0.input.withLock {
+                ($0.tanks, $0.focus, $0.thermal, $0.powerPlates, $0.still) = (tanks, focus, thermal, powerPlates, still)
+            }
         }
         view.still = still
     }
@@ -102,7 +104,7 @@ final class TankRenderer: NSObject, SceneRenderer {
     /// `moment` = saat gambar ini benar-benar tampil di layar, jadi jarak geraknya rata di setiap frame.
     private func draw(_ drawable: CAMetalDrawable, at moment: CFTimeInterval) {
         let now = input.withLockUnchecked { $0 }
-        let size = now.surface.size, dark = now.surface.dark
+        let size = now.surface.size, tone = now.surface.tone
         guard now.tanks.count == fluids.count, size.width > 0, let commands = queue.makeCommandBuffer() else { return }
         var water = Backdrop.Water(now.surface, time: moment, still: now.still)
         guard let field = backdrop.draw(&water, size: size, in: commands) else { return }
@@ -114,17 +116,17 @@ final class TankRenderer: NSObject, SceneRenderer {
         let frames = TankLayout(size: size).frames
         advance(now, frames, moment)
 
-        let accent = Theme.focus.vector(dark: dark)
+        let accent = Theme.focus.vector(tone)
         var layers: [GPULayer] = [], heights: [Float] = [], flows: [Float] = [], gpuTanks: [GPUTank] = []
         var sprites: [Sprite] = []
         for (index, fluid) in fluids.enumerated() {
             let frame = frames[index], height = Float(frame.height)
             gpuTanks.append(GPUTank(rect: SIMD4(Float(frame.minX), Float(frame.minY), Float(frame.width), height),
                                     info: SIMD4(Float(layers.count), Float(fluid.layers.count), now.tanks[index].isIdle ? 1 : 0, fluid.landing)))
-            var crown = Theme.liquid.vector(dark: dark)
+            var crown = Theme.liquid.vector(tone)
             // Data tersusun dari permukaan ke dasar; shader membaca dari dasar.
             for (order, layer) in fluid.layers.enumerated().reversed() {
-                let base = color(layer.kind, order).vector(dark: dark)
+                let base = color(layer.kind, order).vector(tone)
                 crown = base + (accent - base) * layer.focus.value
                 layers.append(GPULayer(value: SIMD4(layer.top / height, 0, layer.focus.value, 0), color: crown))
             }
@@ -146,12 +148,12 @@ final class TankRenderer: NSObject, SceneRenderer {
         var pipes = Plumbing.shared.withLock { $0 }
         if pipes.runs.isEmpty { pipes = .init(runs: [PipeRun()], cells: [.zero]) }
         var scene = Scene(view: SIMD4(scale, time, Float(size.width), Float(size.height)),
-                          surface: Theme.surface.vector(dark: dark), glass: Theme.glass.vector(dark: dark),
-                          grid: Theme.grid.vector(dark: dark), liquid: Theme.liquid.vector(dark: dark),
+                          surface: Theme.surface.vector(tone), glass: Theme.glass.vector(tone),
+                          grid: Theme.grid.vector(tone), liquid: Theme.liquid.vector(tone),
                           inflow: SIMD4(fluids.prefix(4).map(\.inflow)), outflow: SIMD4(fluids.prefix(4).map(\.outflow)),
                           travel: SIMD4(travel, 0, 0, 0),
                           link: SIMD4(max(fluids[TankLayout.swapIndex].inflow, fluids[TankLayout.swapIndex].outflow), linkTravel, fluids[0].historyShift, 0),
-                          hot: accent, second: Theme.second.vector(dark: dark),
+                          hot: accent, second: Theme.second.vector(tone),
                           cooling: SIMD4(now.thermal.celsius == nil ? 0 : 1, now.thermal.fans.isEmpty ? 0 : 1, fanAngle, Float(now.powerPlates)),
                           tanks: (gpuTanks[0], gpuTanks[1], gpuTanks[2], gpuTanks[3], gpuTanks[4]))
         encoder.setFragmentBytes(&scene, length: MemoryLayout<Scene>.stride, index: 0)
