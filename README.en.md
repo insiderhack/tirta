@@ -178,7 +178,7 @@ Measured on an Intel Core i5-10500T iMac (12 threads), updating every 2 seconds:
 - **CPU percentages are of the whole Mac.** Activity Monitor counts per thread, so its numbers are larger.
 - **Processes outside your account are grouped as "System"**, because their details need admin rights.
 - **Not on the Mac App Store.** App Sandbox is off so other processes can be read, and grouping by app uses undocumented macOS functions.
-- **Sensors on Apple Silicon are untested.** Temperature, fans, power and battery appear only if the Mac reports them.
+- **Sensors on Apple Silicon have only been tried on an M4 MacBook Air.** Temperature, fans, power and battery appear only if the Mac reports them.
 
 For a map of the source files, see the [Indonesian README](README.md#di-balik-layar). Issues and pull requests are welcome in either language. For security problems, follow [SECURITY.md](SECURITY.md).
 

@@ -8,9 +8,9 @@ Urutannya menurut manfaat dibanding usahanya. Tandai kotaknya setelah selesai.
 
 Semuanya kecil, dan tidak ada yang mengubah tampilan sehari-hari.
 
-Dikerjakan 31 Desember 2026 dan diterbitkan sebagai 0.3.5 beta. Satu butir belum dicentang karena syaratnya belum teruji seluruhnya, dan satu lagi baru selesai di 0.5.1:
+Dikerjakan 31 Desember 2026 dan diterbitkan sebagai 0.3.5 beta. Dua butir baru dicentang 1 Januari 2027, setelah syaratnya teruji seluruhnya:
 
-- **K6** sudah menyala dan sensornya terbaca di Mac Intel, tetapi belum dicoba di Apple Silicon.
+- **K6** sudah menyala dan sensornya terbaca di Mac Intel. Di Apple Silicon, pemiliknya sudah mencobanya di MacBook Air M4 dan hasilnya baik.
 - **P2** sudah setara saat jendelanya tertutup jendela lain: 1,89%, dibanding 1,83% tanpa jendela (versi uji yang belum dioptimalkan). Dengan layar mati, 0.5.0 memakai sekitar 0,9% (rata-rata lima jam dari catatannya sendiri, dikenali dari GPU yang 0%), turun dari 1,4-1,6%. Tanpa jendela sekitar 0,6% (diukur 80 detik). Setelah ditelusuri, jendela mini yang tidak terlihat ternyata tidak lagi menambah biaya: 0,63% dengan maupun tanpa jendela itu. Sisanya pembacaan sensor yang memang selalu berjalan. Karena itu, mulai 0.5.1, selama layarnya mati sensor dibaca tiap 5 detik dan menu bar tidak diganti. Di salinan uji yang menganggap layarnya mati, CPU-nya turun dari 0,69% menjadi 0,40%. Dengan layar yang benar-benar mati selama dua jam pada 1 Januari 2027, 0.5.1 memakai 0,46%, dibanding 0,84% untuk 0.5.0 di malam yang sama. Angkanya di bawah keadaan tanpa jendela, jadi syaratnya terpenuhi.
 
 - [x] **[K1](2-keamanan.md#k1)** Catatan tahan terhadap jam yang berubah. *Selesai kalau* setelah jamnya mundur 7 jam, catatan berikutnya muncul dalam 20 detik, dan jam yang sempat maju 40 hari tidak menghapus apa pun.
@@ -18,7 +18,7 @@ Dikerjakan 31 Desember 2026 dan diterbitkan sebagai 0.3.5 beta. Satu butir belum
 - [x] **[K3](2-keamanan.md#k3)** Catatan yang gagal ditulis dicoba lagi. *Selesai kalau* tidak ada yang hilang setelah foldernya bisa ditulis lagi.
 - [x] **[K8](2-keamanan.md#k8)** Jawaban macOS yang kosong atau aneh dilewati.
 - [x] **[K4](2-keamanan.md#k4)** Daftar bahasa tidak ikut terkirim. *Selesai kalau* server uji hanya melihat nilai yang tetap.
-- [ ] **[K6](2-keamanan.md#k6)** Hardened runtime menyala. *Selesai kalau* `codesign -dv` menunjukkan `runtime`, dan sensornya tetap terbaca di Mac Intel maupun Apple Silicon.
+- [x] **[K6](2-keamanan.md#k6)** Hardened runtime menyala. *Selesai kalau* `codesign -dv` menunjukkan `runtime`, dan sensornya tetap terbaca di Mac Intel maupun Apple Silicon.
 - [x] **[P2](1-performa.md#p2)** Jendela mini istirahat saat tidak terlihat. *Selesai kalau* dengan layar mati, CPU Tirta sama dengan keadaan tanpa jendela.
 - [x] **[U2](3-ui-ux.md#u2)** Esc membatalkan dialog dalam bahasa Indonesia.
 - [x] **[U3](3-ui-ux.md#u3)** Judul halaman 24 jam menyebut waktunya.
@@ -42,7 +42,7 @@ Kecepatannya diukur dengan riwayat 24 jam yang sama (8.529 catatan), kode lama d
 - [x] **[U8](3-ui-ux.md#u8)** Kejadian mingguan bisa diklik.
 - [x] **[P3](1-performa.md#p3)** Geseran garis waktu lebih ringan. *Selesai kalau* satu langkah di bawah 3 milidetik.
 - [x] **[P4](1-performa.md#p4)** Riwayat terbuka lebih cepat. *Selesai kalau* 24 jam terbaca di bawah setengah detik.
-- [ ] **[P1](1-performa.md#p1)** Laju gambar jendela mini mengikuti arusnya. Sudah dikerjakan dan terukur, tetapi kehalusannya masih perlu dinilai dengan mata.
+- [x] **[P1](1-performa.md#p1)** Laju gambar jendela mini mengikuti arusnya. Sudah terukur, dan kehalusannya sudah dinilai dengan mata oleh pemiliknya.
 - [x] **[K7](2-keamanan.md#k7)** Penghapusan yang tuntas, dan cara menghapus Tirta.
 
 ## Tahap 3: penyempurnaan
@@ -70,12 +70,12 @@ Yang belum teruji:
 
 ## Tanpa mengubah aplikasi
 
-- [ ] **[K5](2-keamanan.md#k5)** Passkey, immutable releases, dan aturan cabang di GitHub. Dua yang terakhir menyala sejak 1 Januari 2027; tinggal passkey.
+- **[K5](2-keamanan.md#k5)** Immutable releases dan aturan cabang di GitHub menyala sejak 1 Januari 2027. Saran passkey tidak diambil, jadi temuan ini ditutup atas keputusan pemiliknya.
 - [x] **[K9](2-keamanan.md#k9)** `SECURITY.md` dan jalur lapor pribadi, menyala sejak 1 Januari 2027.
 - [x] **[K11](2-keamanan.md#k11)** dan **[P8](1-performa.md#p8)** README: "sekali untuk setiap versi", biaya jendela mini, dan gambar terbaru.
 
 ## Yang perlu diputuskan dulu
 
 1. **Rekaman sesi di Time Machine ([K10](2-keamanan.md#k10)).** Untuk sementara tetap ikut dicadangkan, karena rekaman memang untuk disimpan. Ini sekarang tertulis di Pengaturan dan README, dan masih bisa diubah.
-2. **Kehalusan jendela mini ([P1](1-performa.md#p1)).** Sekarang 30 gambar per detik saat deras dan 20 saat tenang. Apakah 20 masih terasa halus? Ini hanya bisa dijawab dengan melihatnya.
+2. **Kehalusan jendela mini ([P1](1-performa.md#p1)).** Sudah diputuskan 1 Januari 2027: tetap 30 gambar per detik saat deras dan 20 saat tenang, karena 20 masih terasa halus.
 3. **Notarisasi ([K5](2-keamanan.md#k5)).** Butuh akun Apple Developer berbayar. Manfaatnya baru terasa kalau penggunanya bertambah.
