@@ -54,7 +54,7 @@ struct FlowPanels: View {
                     .frame(width: area.size.width, height: area.size.height)
                     .accessibilityHidden(true)
                 Text(say("Air mengalir dari chip ke tangki, lalu ke panel di bawahnya. Yang dilepas dan riwayat yang lewat \(Format.span(interval)) dibuang ke pusaran. Klik lapisan, nama, atau grafik untuk rinciannya.",
-                         "Water flows from the chip into the tanks, then to the panels below. Whatever is released, and history older than \(Format.span(interval)), drains into the whirlpool. Click a layer, name or chart for details."))
+                         "Water flows from the chip to the tanks, then the panels below. What is released, and history older than \(Format.span(interval)), drains into the whirlpool. Click a layer, name or chart for details."))
                     .font(.system(size: 11)).foregroundStyle(Theme.quiet.color)
                     .lineLimit(1).offset(x: 2, y: layout.plots[0].maxY + FlowLayout.foot + 22)
                 threads(layout.rack)

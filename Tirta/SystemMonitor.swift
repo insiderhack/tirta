@@ -185,7 +185,9 @@ final class SystemMonitor {
     /// Keterangan yang ditahan di grafik CPU, jaringan, atau disk.
     var chart: ChartPin?
     /// Hari dan jam yang dipilih di halaman Minggu ini; nil berarti hari terakhir, dan sepanjang hari.
-    var weekday: Int?
+    var weekday: Int? { didSet { pickedOn = DayRecord.key(.now) } }
+    /// Tanggal saat harinya dipilih. Pilihannya bertahan selama ditelusuri, dan dilepas di Sekarang atau saat tanggalnya berganti.
+    @ObservationIgnored private var pickedOn = 0
     var hour: Int?
 
     var interval: Double = UserDefaults.standard.object(forKey: "interval") as? Double ?? 2 {
@@ -216,10 +218,14 @@ final class SystemMonitor {
     func show(_ page: Page) {
         guard page != self.page else { return }
         (detail, chart, hour) = (nil, nil, nil)
+        if page == .now { weekday = nil }
+        dropOldDay()
         showsWeek = page == .week
         replay?.pause()
         replay = page == .day ? Replay() : nil
     }
+
+    private func dropOldDay() { if weekday != nil, pickedOn != DayRecord.key(.now) { (weekday, hour) = (nil, nil) } }
 
     /// Membuka riwayat pada satu waktu.
     func show(at time: Double) {
@@ -263,6 +269,7 @@ final class SystemMonitor {
         if isVisible {
             let wasHidden = visible.isEmpty
             visible.insert(surface)
+            if surface == .dashboard { dropOldDay() }
             // Yang tampil terakhir kali sudah basi, jadi judulnya tidak perlu ditahan.
             if wasHidden { hold.reset() }
             publish()

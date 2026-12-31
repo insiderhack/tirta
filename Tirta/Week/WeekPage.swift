@@ -90,8 +90,9 @@ struct WeekPage: View {
         .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
         .contentShape([.interaction, .focusEffect, .accessibility], column).accessibilityHidden(true) }
         .buttonStyle(.plain)
-        .contentShape([.interaction, .focusEffect, .accessibility], column)
+        // Harus sebelum bentuknya: area `onHover` selebar halaman, dan di luar bentuk ia menutupi klik untuk hari yang lain.
         .onHover { inside in if inside { pointed = tank.day } else if pointed == tank.day { pointed = nil } }
+        .contentShape([.interaction, .focusEffect, .accessibility], column)
         .accessibilityLabel(say("\(tank.name), sibuk \(Format.lasting(tank.busy))", "\(tank.name), busy for \(Format.lasting(tank.busy))") + warnings(tank))
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }

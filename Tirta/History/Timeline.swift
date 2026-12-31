@@ -71,8 +71,8 @@ struct Timeline: View {
             ZStack(alignment: .topLeading) {
                 line(width)
                 ForEach(marks(width)) { episode in mark(episode, width) }
-                // Momen yang sedang dibuka tetap berketerangan, jadi tidak perlu ditunjuk terus.
-                if let shown = pointed ?? replay.episodes.first(where: { $0.worst == replay.index }) { note(shown, width) }
+                // Momen yang sedang dibuka tetap berketerangan, jadi tidak perlu ditunjuk terus. Selama diputar, yang sekadar dilewati tidak.
+                if let shown = pointed ?? (replay.isPlaying ? nil : replay.episodes.first { $0.worst == replay.index }) { note(shown, width) }
             }
         }
     }
