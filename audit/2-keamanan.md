@@ -70,8 +70,8 @@ Tirta belum disahkan Apple (notarisasi), jadi pengguna diajari menekan **Open An
 
 | Perlindungan | Sekarang |
 | --- | --- |
-| Rilis tidak bisa diubah setelah terbit | mati |
-| Aturan untuk cabang `main` | tidak ada |
+| Rilis tidak bisa diubah setelah terbit | menyala sejak 1 Januari 2027, untuk rilis setelah 0.5.0 |
+| Aturan untuk cabang `main` | menyala sejak 1 Januari 2027: tidak bisa ditimpa paksa atau dihapus |
 | Zip dibuat oleh GitHub, dengan bukti asalnya | tidak, dibuat di Mac pembuatnya |
 | Notarisasi Apple | tidak, butuh akun berbayar |
 | Pemindaian kunci rahasia | sudah menyala |

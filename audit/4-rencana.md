@@ -11,7 +11,7 @@ Semuanya kecil, dan tidak ada yang mengubah tampilan sehari-hari.
 Dikerjakan 31 Desember 2026 dan diterbitkan sebagai 0.3.5 beta. Dua butir belum dicentang karena syaratnya belum teruji seluruhnya:
 
 - **K6** sudah menyala dan sensornya terbaca di Mac Intel, tetapi belum dicoba di Apple Silicon.
-- **P2** sudah setara saat jendelanya tertutup jendela lain: 1,89%, dibanding 1,83% tanpa jendela (versi uji yang belum dioptimalkan). Keadaan layar mati belum sempat diukur.
+- **P2** sudah setara saat jendelanya tertutup jendela lain: 1,89%, dibanding 1,83% tanpa jendela (versi uji yang belum dioptimalkan). Dengan layar mati, 0.5.0 memakai sekitar 0,9% (rata-rata lima jam dari catatannya sendiri, dikenali dari GPU yang 0%), turun dari 1,4-1,6%. Tanpa jendela sekitar 0,6% (diukur 80 detik), jadi masih ada selisih kecil dan butir ini belum dicentang.
 
 - [x] **[K1](2-keamanan.md#k1)** Catatan tahan terhadap jam yang berubah. *Selesai kalau* setelah jamnya mundur 7 jam, catatan berikutnya muncul dalam 20 detik, dan jam yang sempat maju 40 hari tidak menghapus apa pun.
 - [x] **[K2](2-keamanan.md#k2)** File yang rusak disisihkan. *Selesai kalau* Tirta tetap terbuka dengan file yang sengaja dirusak.
@@ -70,8 +70,8 @@ Yang belum teruji:
 
 ## Tanpa mengubah aplikasi
 
-- [ ] **[K5](2-keamanan.md#k5)** Passkey, immutable releases, dan aturan cabang di GitHub.
-- [ ] **[K9](2-keamanan.md#k9)** `SECURITY.md` dan jalur lapor pribadi. `SECURITY.md` sudah ada; jalur pribadinya masih harus dinyalakan di GitHub.
+- [ ] **[K5](2-keamanan.md#k5)** Passkey, immutable releases, dan aturan cabang di GitHub. Dua yang terakhir menyala sejak 1 Januari 2027; tinggal passkey.
+- [x] **[K9](2-keamanan.md#k9)** `SECURITY.md` dan jalur lapor pribadi, menyala sejak 1 Januari 2027.
 - [x] **[K11](2-keamanan.md#k11)** dan **[P8](1-performa.md#p8)** README: "sekali untuk setiap versi", biaya jendela mini, dan gambar terbaru.
 
 ## Yang perlu diputuskan dulu
