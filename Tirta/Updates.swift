@@ -14,6 +14,16 @@ final class Updates {
     static let shared = Updates()
     private static let day = 86_400.0
 
+    /// Setiap rilis punya dua file, dan ini yang cocok untuk Mac ini. Ditanyakan ke macOS, bukan dilihat dari
+    /// versi yang sedang berjalan, karena versi Intel juga bisa berjalan di Apple Silicon lewat Rosetta.
+    static let chip: String = {
+        var isAppleSilicon: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        // Di Mac Intel kuncinya tidak ada, jadi nilainya tetap 0.
+        sysctlbyname("hw.optional.arm64", &isAppleSilicon, &size, nil, 0)
+        return isAppleSilicon == 1 ? "Apple Silicon" : "Intel"
+    }()
+
     /// Terisi kalau ada versi yang lebih baru dari yang sedang berjalan.
     private(set) var newer: Release?
     private(set) var state = State.idle

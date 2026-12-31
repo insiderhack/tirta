@@ -76,7 +76,8 @@ struct UpdateLink: View {
                     .background(Theme.focus.color.opacity(0.28), in: Capsule())
                     .contentShape(Capsule())
             }
-            .help(say("Buka halaman unduhan di GitHub", "Open the download page on GitHub"))
+            .help(say("Buka halaman unduhan di GitHub. Untuk Mac ini, pilih file \(Updates.chip).",
+                      "Open the download page on GitHub. For this Mac, choose the \(Updates.chip) file."))
         }
     }
 }

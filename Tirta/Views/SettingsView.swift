@@ -117,7 +117,13 @@ struct SettingsView: View {
                         } else {
                             Button(say("Cek sekarang", "Check now")) { Task { await updates.check() } }.disabled(updates.state == .checking)
                         }
-                    } label: { Text(updateStatus) }
+                    } label: {
+                        Text(updateStatus)
+                        if updates.newer != nil {
+                            Text(say("Untuk Mac ini, pilih file \(Updates.chip).", "For this Mac, choose the \(Updates.chip) file."))
+                                .font(.system(size: Lettering.size(11))).foregroundStyle(.secondary)
+                        }
+                    }
                 }
             }
         }

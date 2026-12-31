@@ -128,7 +128,10 @@ Clicking a chart also pins its note. While a note is pinned, ← → move it on 
 
 Requires macOS 14 or later, Intel or Apple Silicon.
 
-1. Download `Tirta-….zip` from the [releases page](https://github.com/insiderhack/tirta/releases) and open it.
+1. From the [releases page](https://github.com/insiderhack/tirta/releases), download the file that matches your Mac and open it. Your Mac's chip is listed in the Apple menu → **About This Mac**.
+   - **Apple Silicon** (M1 or later): `Tirta-…-AppleSilicon.zip`
+   - **Intel**: `Tirta-…-Intel.zip`
+   - Up to 0.5.1 there is only one file, which works on both.
 2. Move **Tirta** to your **Applications** folder.
 3. Open Tirta. macOS will block it, because the app has not been notarized by Apple.
 4. Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to Tirta. You do this once for each version, so again after updating.
