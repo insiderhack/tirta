@@ -255,7 +255,7 @@ File baru di folder `Tirta/` otomatis masuk ke project.
 
 ## Ikut membantu
 
-Laporan masalah dan pull request dipersilakan. Untuk celah keamanan, ikuti [SECURITY.md](SECURITY.md). Yang paling dibutuhkan saat ini: hasil uji di Mac lain, terutama Apple Silicon.
+Laporan masalah dan pull request dipersilakan. Untuk celah keamanan, ikuti [SECURITY.md](SECURITY.md). Yang paling dibutuhkan saat ini: hasil uji di Mac lain, terutama Apple Silicon. Sebelum mengirim perubahan, jalankan [`uji/uji.sh`](uji/README.md).
 
 ## Pembuat
 

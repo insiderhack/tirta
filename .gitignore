@@ -6,3 +6,6 @@ xcuserdata/
 *.xcuserstate
 DerivedData/
 build/
+
+# Hasil uji
+uji/.hasil/
