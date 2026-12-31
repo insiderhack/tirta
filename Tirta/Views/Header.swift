@@ -22,7 +22,7 @@ struct DashboardHeader: View {
         let isScrubbing = monitor.page == .day && monitor.replay?.session == nil
         return VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 10) {
-                MorphLine(words: title(recording), height: 34, baseline: 8)
+                MorphLine(words: title(recording), height: 34, baseline: 8, isHeading: true)
                 PageSwitch(monitor: monitor)
                 MoreMenu(monitor: monitor, isWeekFull: week.isFull) { showsCard = true }
             }
@@ -202,8 +202,8 @@ private struct PageSwitch: View {
         .fixedSize()
         .animation(reduceMotion ? nil : .timingCurve(0.3, 0, 0.1, 1, duration: 0.32), value: page)
         .background {
-            // Esc kembali ke keadaan sekarang.
-            if page != .now { Button("") { monitor.show(.now) }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
+            // Esc melepas yang ditahan dulu, lalu kembali ke keadaan sekarang.
+            if page != .now || monitor.held != nil { Button("") { monitor.stepBack() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
         }
     }
 }
@@ -265,7 +265,7 @@ struct SessionList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 0) {
-                Text(say("Rekaman", "Recordings")).font(Lettering.title(14)).foregroundStyle(Theme.ink.color)
+                Text(say("Rekaman", "Recordings")).font(Lettering.title(14)).foregroundStyle(Theme.ink.color).accessibilityAddTraits(.isHeader)
                 Spacer()
                 ForEach(["CPU", say("Suhu", "Temp"), say("Daya", "Power")], id: \.self) { Text($0).frame(width: 58, alignment: .trailing) }
             }

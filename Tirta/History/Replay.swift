@@ -22,6 +22,8 @@ final class Replay {
     var moment: Moment? { moments.indices.contains(index) ? moments[index] : nil }
 
     @ObservationIgnored private var player: Task<Void, Never>?
+    /// Kenaikan memori sepanjang riwayat; nil selama masih dihitung.
+    @ObservationIgnored private var rises: RiseLog?
 
     /// `time` = waktu yang langsung ditampilkan; nil berarti yang terbaru.
     init(_ store: HistoryStore = .shared, at time: Double? = nil, session: Session? = nil) {
@@ -31,7 +33,12 @@ final class Replay {
             archive = loaded
             show(moments.count - 1, continues: false)
             if let session { open(session) } else if let time { select(time) }
-            episodes = await Task.detached { Episode.find(loaded) }.value
+            let (log, found) = await Task.detached {
+                let log = RiseLog(loaded)
+                return (log, Episode.find(loaded, log))
+            }.value
+            (rises, episodes) = (log, found)
+            frame.rise = log.rise(index, loaded)
         }
     }
 
@@ -106,12 +113,12 @@ final class Replay {
         guard let archive, !archive.moments.isEmpty else { return }
         index = min(max(target, 0), archive.moments.count - 1)
         let samples = frame.samples + (continues ? 1 : 2)
-        frame = Self.frame(archive, index)
+        frame = Self.frame(archive, index, rises?.rise(index, archive))
         frame.samples = samples
     }
 
     /// Keadaan pada satu catatan, beserta grafik sebelum waktu itu. Grafiknya berhenti di celah saat Mac mati.
-    static func frame(_ archive: HistoryStore.Archive, _ index: Int) -> Frame {
+    static func frame(_ archive: HistoryStore.Archive, _ index: Int, _ rise: MemoryRise? = nil) -> Frame {
         let moments = archive.moments
         var first = index
         while first > 0, index - first < Frame.capacity - 1, moments[first].t - moments[first - 1].t < 60 { first -= 1 }
@@ -145,11 +152,7 @@ final class Replay {
             return AppUsage(id: name.id, name: name.name, path: name.path, cpu: app.c, memory: app.m,
                             disk: disk, processes: app.p)
         }
-        var watch = MemoryWatch()
-        var past = index
-        while past > 0, moment.t - moments[past - 1].t < MemoryWatch.span { past -= 1 }
-        for earlier in moments[past...index] { watch.add(earlier, archive.names) }
-        frame.rise = watch.rise
+        frame.rise = rise
         if let rest = moment.rest, rest.count == 3 {
             frame.list.rest = AppUsage(id: "#rest", name: "", cpu: rest[0], memory: UInt64(max(rest[1], 0)), processes: Int(rest[2]))
         }

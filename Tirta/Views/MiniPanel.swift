@@ -117,6 +117,7 @@ struct MiniView: View {
         .help(say("Klik dua kali untuk membuka dashboard. Klik kanan untuk mengganti isinya.", "Double-click to open the dashboard. Right-click to change what it shows."))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(reading.summary)
+        .accessibilityAction(named: say("Buka dashboard", "Open dashboard")) { Opener.shared.dashboard() }
     }
 
     @ViewBuilder private func text(_ kind: MiniPlan.Slot.Kind, _ reading: MiniReading, isRow: Bool) -> some View {

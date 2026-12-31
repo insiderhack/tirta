@@ -12,8 +12,17 @@ struct Plate: View {
     var detail: String
     var isIdle = false
     var rect: CGRect
+    /// Terisi untuk papan yang bisa diklik.
+    var action: (() -> Void)?
 
     var body: some View {
+        Group {
+            if let action { Button(action: action) { content }.buttonStyle(.plain) } else { content }
+        }
+        .offset(x: rect.minX, y: rect.minY)
+    }
+
+    @ViewBuilder private var content: some View {
         let isDegree = amount.hasSuffix("°")
         let (value, unit) = isDegree ? (String(amount.dropLast()), "°") : Lettering.split(amount)
         let hangs = isDegree || unit == "%"
@@ -53,6 +62,6 @@ struct Plate: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name) \(amount), \(detail)")
-        .offset(x: rect.minX, y: rect.minY)
+        .accessibilityAddTraits(action == nil ? .isStaticText : [])
     }
 }

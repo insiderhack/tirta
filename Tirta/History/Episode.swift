@@ -21,7 +21,7 @@ struct Episode: Identifiable, Sendable {
     /// Paling banyak sebanyak ini, supaya daftarnya tetap berupa ringkasan.
     static let limit = 12
 
-    static func find(_ archive: HistoryStore.Archive, limit: Int = Episode.limit) -> [Episode] {
+    static func find(_ archive: HistoryStore.Archive, _ log: RiseLog? = nil, limit: Int = Episode.limit) -> [Episode] {
         let busy = runs(archive, least: 60) { $0.usage.load > Verdict.busy ? $0.usage.load : 0 }.map { run in
             let cause = archive.busiest(run)
             let average = archive.moments[run.range].reduce(0) { $0 + $1.cpu } / Double(run.range.count)
@@ -32,7 +32,7 @@ struct Episode: Identifiable, Sendable {
         let heat = runs(archive, least: 20) { $0.throttled ? max($0.heat ?? 1, 1) : 0 }.map { $0.episode(.heat, archive, app: archive.busiest($0)?.name, base: 2000) }
         let swap = runs(archive, least: 20) { ($0.swapping?.last ?? 0) > Verdict.swapping ? $0.swapping!.last! : 0 }
             .map { $0.episode(.swap, archive, app: archive.largest($0.worst), base: 1000) }
-        let all = busy + memory + heat + swap + rises(archive)
+        let all = busy + memory + heat + swap + rises(archive, log ?? RiseLog(archive))
         return Array(all.sorted { $0.weight > $1.weight }.prefix(limit)).sorted { $0.start < $1.start }
     }
 
@@ -67,13 +67,10 @@ struct Episode: Identifiable, Sendable {
         return result
     }
 
-    private static func rises(_ archive: HistoryStore.Archive) -> [Episode] {
-        var watch = MemoryWatch(), found: [Episode] = [], open: (id: String, episode: Episode)?
-        for (index, moment) in archive.moments.enumerated() {
-            watch.add(moment, archive.names)
-            // Kenaikannya dihitung per sepuluh menit, jadi cukup diperiksa sesekali.
-            guard index % 30 == 0 || index == archive.moments.count - 1 else { continue }
-            let rise = watch.rise
+    private static func rises(_ archive: HistoryStore.Archive, _ log: RiseLog) -> [Episode] {
+        var found: [Episode] = [], open: (id: String, episode: Episode)?
+        for (index, rise) in log.samples {
+            let moment = archive.moments[index]
             if let ended = open, rise?.id != ended.id { found.append(ended.episode); open = nil }
             guard let rise else { continue }
             let start = min(open?.episode.start ?? .infinity, moment.t - rise.seconds)

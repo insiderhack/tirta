@@ -204,33 +204,58 @@ actor HistoryStore {
         for file in files() { try? FileManager.default.removeItem(at: file.url) }
     }
 
-    /// Membaca semuanya dari disk. Dipanggil hanya saat putar ulang dibuka, jadi riwayatnya tidak memenuhi memori.
-    func load(now: Double = Date().timeIntervalSince1970, span: Double = HistoryStore.span) -> Archive {
+    /// Membaca dari disk. Dipanggil hanya saat dibutuhkan, jadi riwayatnya tidak memenuhi memori.
+    /// Setiap berkas bisa dimengerti sendiri, jadi semuanya dibaca bersamaan.
+    func load(now: Double = Date().timeIntervalSince1970, span: Double = HistoryStore.span) async -> Archive {
         flush()
-        let decoder = JSONDecoder()
+        let range = now - span..<now, wanted = files().filter { Double($0.hour + 1) * 3600 > range.lowerBound && Double($0.hour) * 3600 <= now }
+        let parts = await withTaskGroup(of: (Int, Archive).self) { group in
+            for (index, file) in wanted.enumerated() { group.addTask { (index, Self.read(file.url, range)) } }
+            return await group.reduce(into: [Archive](repeating: Archive(), count: wanted.count)) { $0[$1.0] = $1.1 }
+        }
+        // Nomor aplikasi hanya berlaku di berkasnya sendiri, jadi disamakan dulu.
         var archive = Archive(), numbers: [Name: Int] = [:]
-        for file in files() where Double(file.hour + 1) * 3600 > now - span {
-            guard let data = try? Data(contentsOf: file.url) else { continue }
-            var local: [Int: Int] = [:]
-            // Baris terakhir bisa terpotong kalau Mac mati mendadak; baris yang rusak dilewati saja.
-            for line in data.split(separator: 10) {
-                if var moment = try? decoder.decode(Moment.self, from: line) {
-                    guard moment.t > now - span, moment.t <= now, moment.isSound else { continue }
-                    moment.apps = moment.apps.compactMap { app in
-                        local[app.i].map { .init(i: $0, c: app.c, m: app.m, p: app.p, d: app.d) }
-                    }
-                    archive.moments.append(moment)
-                } else if let entry = try? decoder.decode(Entry.self, from: line) {
-                    local[entry.i] = numbers[entry.name] ?? {
-                        archive.names.append(entry.name)
-                        numbers[entry.name] = archive.names.count - 1
-                        return archive.names.count - 1
-                    }()
-                }
+        archive.moments.reserveCapacity(parts.reduce(0) { $0 + $1.moments.count })
+        for part in parts {
+            let places = part.names.map { name in
+                numbers[name] ?? {
+                    archive.names.append(name)
+                    numbers[name] = archive.names.count - 1
+                    return archive.names.count - 1
+                }()
+            }
+            for var moment in part.moments {
+                for index in moment.apps.indices { moment.apps[index].i = places[moment.apps[index].i] }
+                archive.moments.append(moment)
             }
         }
         archive.moments.sort { $0.t < $1.t }
         return archive
+    }
+
+    private static func read(_ file: URL, _ range: Range<Double>) -> Archive {
+        guard let data = try? Data(contentsOf: file) else { return Archive() }
+        let decoder = JSONDecoder()
+        var part = Archive(), places: [Int: Int] = [:]
+        // Baris terakhir bisa terpotong kalau Mac mati mendadak; baris yang rusak dilewati saja.
+        for line in data.split(separator: 10) {
+            if introduces(line) {
+                guard let entry = try? decoder.decode(Entry.self, from: line) else { continue }
+                part.names.append(entry.name)
+                places[entry.i] = part.names.count - 1
+            } else if var moment = try? decoder.decode(Moment.self, from: line), moment.t > range.lowerBound, moment.t <= range.upperBound, moment.isSound {
+                moment.apps = moment.apps.compactMap { app in
+                    places[app.i].map { .init(i: $0, c: app.c, m: app.m, p: app.p, d: app.d) }
+                }
+                part.moments.append(moment)
+            }
+        }
+        return part
+    }
+
+    /// Apakah barisnya memperkenalkan aplikasi. Terlihat dari kunci pertamanya, karena catatan tidak punya kunci "i" maupun "name".
+    private static func introduces(_ line: Data.SubSequence) -> Bool {
+        line.starts(with: Array("{\"i\"".utf8)) || line.starts(with: Array("{\"na".utf8))
     }
 }
 

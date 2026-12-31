@@ -23,7 +23,7 @@ struct DashboardView: View {
             DashboardHeader(monitor: monitor, verdict: verdict, subject: subject, chosen: chosen != nil, week: week)
             ZStack {
                 if monitor.showsWeek {
-                    WeekPage(week: week, load: monitor.frame.recentCPU).padding(.top, 16).transition(.opacity)
+                    WeekPage(week: week, monitor: monitor).padding(.top, 16).transition(.opacity)
                 } else {
                     machine(frame, subject, replay, past).transition(.opacity)
                 }
@@ -53,7 +53,7 @@ struct DashboardView: View {
             if let replay { Timeline(replay: replay).padding(.top, 14) }
             tankArea(Tank.all(frame, focus: subject?.id), subject?.id, frame.now).padding(.top, replay == nil ? 16 : 6)
             FlowPanels(frame: frame, interval: past == nil ? monitor.interval : HistoryStore.pace, pace: past == nil ? monitor.interval : Replay.pace,
-                       moment: past?.t, onSelect: toggle)
+                       moment: past?.t, pin: monitor.chart, onPin: monitor.pin, onSelect: toggle)
                 .frame(height: 224)
         }
     }
@@ -86,7 +86,7 @@ struct DashboardView: View {
                     Text("\(mark)%").font(Lettering.note(11.5)).monospacedDigit().foregroundStyle(Theme.quiet.color)
                         .frame(width: TankLayout.axis - 12, height: 14, alignment: .trailing)
                         .offset(y: layout.frames[0].maxY - layout.frames[0].height * CGFloat(mark) / 100 - 7)
-                        .allowsHitTesting(false)
+                        .allowsHitTesting(false).accessibilityHidden(true)
                 }
                 ForEach(Array(zip(tanks, layout.frames)).filter(\.0.hasLabels), id: \.0.id) { tank, frame in
                     TankLabels(tank: tank, frame: frame, focus: focus, onHover: { hovered = $0 },
@@ -140,11 +140,8 @@ struct DashboardView: View {
     @ViewBuilder private func power(_ power: PowerUsage, _ layout: TankLayout) -> some View {
         if let battery = power.battery {
             Plate(name: say("Baterai", "Battery"), symbol: "battery.75percent", amount: Format.percent(battery.level), size: 43, level: battery.level,
-                  water: battery.isLow ? Theme.inkHeat : Theme.inkWater, detail: battery.label, rect: layout.powerPlate(0))
+                  water: battery.isLow ? Theme.inkHeat : Theme.inkWater, detail: battery.label, rect: layout.powerPlate(0)) { health = BatteryHealth.read() }
                 .help(say("Isi baterai. Sisa waktunya perkiraan macOS, dan berubah mengikuti pemakaian. Klik untuk melihat kesehatannya.", "Battery level. The time left is macOS's estimate and changes with use. Click to see its health."))
-                .onTapGesture { health = BatteryHealth.read() }
-                .accessibilityAddTraits(.isButton)
-                .accessibilityAction { health = BatteryHealth.read() }
                 .popover(isPresented: Binding { health != nil } set: { if !$0 { health = nil } }, attachmentAnchor: .rect(.rect(layout.powerPlate(0))), arrowEdge: .bottom) {
                     if let health { HealthCard(health: health) }
                 }

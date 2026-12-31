@@ -22,7 +22,9 @@ final class WeekLog {
             guard Preferences.shared.keepsWeek else { early = nil; return }
             let file = file
             let read = await Task.detached { Self.read(file) }.value
-            let past = await history.load()
+            // Yang sudah dihitung tidak perlu dibaca lagi. Biasanya tinggal beberapa menit terakhir sebelum Tirta ditutup.
+            let now = Date.now.timeIntervalSince1970
+            let past = await history.load(now: now, span: min(max(now - (read?.last ?? 0), 0), HistoryStore.span))
             let ready = await Task.detached {
                 var book = read ?? WeekBook()
                 for moment in past.moments { book.add(moment, apps: past.apps(moment)) }

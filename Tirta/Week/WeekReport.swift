@@ -68,6 +68,9 @@ struct WeekReport {
         if pairs >= 4 { change = mine - before }
     }
 
+    /// Hari yang dirinci: pilihan pengguna, atau yang terakhir tercatat.
+    func chosen(_ day: Int?) -> Tank { tanks.first { $0.day == day && $0.record != nil } ?? tanks.last { $0.record != nil } ?? tanks[6] }
+
     /// Beda di bawah setengah jam atau sepersepuluh minggu lalu belum berarti apa-apa.
     private var isUsual: Bool { change.map { abs($0) < max(1800, before * 0.1) } ?? true }
 

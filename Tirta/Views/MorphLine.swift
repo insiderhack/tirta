@@ -31,10 +31,15 @@ struct MorphLine: NSViewRepresentable {
     /// Jarak garis dasar huruf dari bawah.
     var baseline: CGFloat
     var moves = true
+    /// Disebut sebagai judul oleh VoiceOver.
+    var isHeading = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeNSView(context: Context) -> LineView { LineView() }
-    func updateNSView(_ view: LineView, context: Context) { view.show(words, baseline: baseline, moves: moves && !reduceMotion) }
+    func updateNSView(_ view: LineView, context: Context) {
+        view.show(words, baseline: baseline, moves: moves && !reduceMotion)
+        view.spoken.setAccessibilityRole(isHeading ? NSAccessibility.Role(rawValue: "AXHeading") : .staticText)
+    }
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: LineView, context: Context) -> CGSize? {
         CGSize(width: proposal.width.map { $0.isFinite ? $0 : nsView.idealWidth } ?? nsView.idealWidth, height: height)
     }
@@ -43,7 +48,7 @@ struct MorphLine: NSViewRepresentable {
         private var pieces: [Piece] = []
         private var baseline: CGFloat = 0
         private var placed = CGSize.zero
-        private let spoken = NSAccessibilityElement()
+        fileprivate let spoken = NSAccessibilityElement()
         private(set) var idealWidth: CGFloat = 0
         /// Kalimat panjang dikecilkan dulu sebelum dipotong.
         private static let smallest: CGFloat = 0.72
@@ -52,7 +57,6 @@ struct MorphLine: NSViewRepresentable {
             super.init(frame: .zero)
             wantsLayer = true
             clipsToBounds = false
-            spoken.setAccessibilityRole(.staticText)
             spoken.setAccessibilityParent(self)
         }
         @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }

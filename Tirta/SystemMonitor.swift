@@ -182,6 +182,11 @@ final class SystemMonitor {
     var page: Page { showsWeek ? .week : replay != nil ? .day : .now }
     /// Aplikasi yang riwayat 24 jamnya sedang dibuka.
     var detail: AppUsage?
+    /// Keterangan yang ditahan di grafik CPU, jaringan, atau disk.
+    var chart: ChartPin?
+    /// Hari dan jam yang dipilih di halaman Minggu ini; nil berarti hari terakhir, dan sepanjang hari.
+    var weekday: Int?
+    var hour: Int?
 
     var interval: Double = UserDefaults.standard.object(forKey: "interval") as? Double ?? 2 {
         didSet {
@@ -203,13 +208,14 @@ final class SystemMonitor {
 
     func showDetail(_ app: AppUsage) {
         showsWeek = false
+        chart = nil
         pinned = app.id
         detail = app
     }
 
     func show(_ page: Page) {
         guard page != self.page else { return }
-        detail = nil
+        (detail, chart, hour) = (nil, nil, nil)
         showsWeek = page == .week
         replay?.pause()
         replay = page == .day ? Replay() : nil
@@ -217,13 +223,13 @@ final class SystemMonitor {
 
     /// Membuka riwayat pada satu waktu.
     func show(at time: Double) {
-        detail = nil
+        (detail, chart) = (nil, nil)
         showsWeek = false
         if let replay { replay.select(time) } else { replay = Replay(at: time) }
     }
 
     func show(_ session: Session) {
-        detail = nil
+        (detail, chart) = (nil, nil)
         showsWeek = false
         if let replay { replay.open(session) } else { replay = Replay(session: session) }
     }
@@ -271,7 +277,10 @@ final class SystemMonitor {
         // Kesimpulannya dari nilai yang dilandaikan, tetapi angka yang disebut sama dengan yang ada di tangki.
         var next = hold.update(Verdict(buffer), buffer.list.apps)
         if let suspect = next.suspect { next.suspect = frame.list.apps.first { $0.id == suspect.id } ?? suspect }
+        // Yang gawat perlu diketahui juga oleh pengguna yang mendengarkan, bukan hanya yang melihat judulnya.
+        if next.isUrgent, next.kind != verdict.kind { Spoken.tell(next.title, isUrgent: true) }
         verdict = next
+        if let chart, replay?.moment == nil, chart.place(frame, isPast: false) == nil { self.chart = nil }
     }
 
     /// Dipanggil tiap pembacaan, dan segera setelah pilihannya diganti di Pengaturan.

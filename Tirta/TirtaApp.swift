@@ -13,6 +13,7 @@ struct TirtaApp: App {
         .windowStyle(.hiddenTitleBar)
         .commands {
             CommandGroup(replacing: .appInfo) { Button(say("Tentang Tirta", "About Tirta")) { AppInfo.showAbout() } }
+            ViewCommands(monitor: monitor)
         }
 
         Settings { SettingsView(monitor: monitor) }
@@ -37,6 +38,7 @@ private struct Connector: View {
         Color.clear.onAppear {
             Opener.shared.openWindow = { openWindow(id: "dashboard") }
             Alerts.shared.onHistory = { monitor.showDetail($0) }
+            DashboardKeys.shared.listen(monitor)
             if Preferences.shared.showsMini { MiniPanel.shared.show(monitor) }
         }
     }

@@ -49,7 +49,7 @@ Kebanyakan monitor sistem memberi Anda angka, lalu Anda sendiri yang mencari pen
 - 🎯 **Klik untuk menyorot.** Pilih satu aplikasi untuk melihat jejaknya di CPU dan memori sekaligus, atau **Aplikasi lain** untuk melihat semua isinya.
 - 🗣️ **Indonesia dan Inggris.** Mengikuti bahasa Mac, atau pilih sendiri di Pengaturan.
 - 💧 **Menu bar sesuai pilihan.** Tampilkan CPU, memori, suhu, daya, atau ikonnya saja.
-- ⌨️ **Pintasan keyboard.** Munculkan Tirta dari aplikasi mana pun. Mati sampai Anda memilih tombolnya di Pengaturan.
+- ⌨️ **Bisa tanpa tetikus.** Semua halaman punya [tombolnya sendiri](#keyboard), dan isinya terbaca oleh VoiceOver. Tirta juga bisa dimunculkan dari aplikasi mana pun dengan pintasan pilihan Anda.
 - ⬇️ **Kabar versi baru.** Tirta memberi tahu dan membukakan halaman unduhannya. Tidak memasang apa pun sendiri.
 - 🌗 **Terang dan gelap.** Mengikuti tampilan macOS atau pilihan Anda, dengan warna utama yang diuji untuk buta warna.
 - 🪶 **Berhenti saat tidak dilihat.** Animasi mati total ketika jendelanya ditutup.
@@ -89,7 +89,7 @@ Kebanyakan monitor sistem memberi Anda angka, lalu Anda sendiri yang mencari pen
 
 - Tinggi air adalah lamanya Mac sibuk hari itu. Bagian jingga adalah aplikasi yang paling lama membuat Mac sibuk minggu ini.
 - Garis putus-putus adalah hari yang sama minggu lalu. Garis ini muncul setelah Tirta mencatat dua minggu.
-- Klik satu hari untuk melihat jam sibuknya, penyebabnya, dan kejadian pentingnya.
+- Klik satu hari untuk melihat jam sibuknya, penyebabnya, dan kejadian pentingnya. Kejadian dalam 24 jam terakhir bisa diklik untuk melihat seluruh Mac pada waktu itu.
 - Setelah tujuh hari tercatat, ringkasannya bisa disimpan sebagai gambar lewat tombol **⋯**. Nama aplikasi bisa disembunyikan.
 - Yang disimpan hanya satu catatan kecil per hari, selama 14 hari, di Mac Anda. Bisa dimatikan di **Pengaturan**, dan catatannya langsung dihapus.
 
@@ -116,6 +116,18 @@ Klik **24 jam**, lalu geser garis waktunya atau tekan tombol putar. Bagian jingg
 - Catatannya disimpan di `~/Library/Application Support/io.github.insiderhack.Tirta/History`, sekitar 5-10 MB. Tidak dikirim ke mana pun, dan yang lewat 24 jam terhapus sendiri setelah Tirta menyala sejam.
 - Bisa dimatikan di **Pengaturan**; riwayat yang ada langsung dihapus.
 - Supaya riwayatnya lengkap, nyalakan **Buka Tirta saat login** di tempat yang sama.
+
+## Keyboard
+
+| Tombol | Sekarang | 24 jam | Minggu ini |
+| --- | --- | --- | --- |
+| ⌘1, ⌘2, ⌘3 | Membuka halamannya | Membuka halamannya | Membuka halamannya |
+| ← → | Menggeser keterangan grafik | Mundur atau maju 5 menit | Pindah hari |
+| ↓ ↑ | Memilih grafik | Memilih grafik | Masuk ke rincian per jam, atau kembali |
+| Spasi | | Memutar atau berhenti | |
+| Esc | Melepas keterangan | Kembali ke Sekarang | Kembali ke Sekarang |
+
+Klik grafiknya juga menahan keterangannya. Selama ada yang ditahan, ← → menggeser keterangan itu di halaman mana pun, dan Esc melepasnya dulu. Semua tombol ini juga tertulis di menu **View**.
 
 ## Memasang
 

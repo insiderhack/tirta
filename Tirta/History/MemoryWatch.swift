@@ -68,3 +68,26 @@ struct MemoryWatch {
         }.max { $0.bytes < $1.bytes }
     }
 }
+
+/// Kenaikan memori sepanjang riwayat, dihitung sekali saat halaman 24 jam dibuka. Tanpa ini, setiap geseran garis waktu
+/// menghitung ulang tiga jam catatan.
+struct RiseLog: Sendable {
+    /// Kenaikannya dihitung per sepuluh menit, jadi cukup diperiksa setiap lima menit dan di catatan terakhir.
+    private static let step = 30
+    private(set) var samples: [(index: Int, rise: MemoryRise?)] = []
+
+    init(_ archive: HistoryStore.Archive) {
+        var watch = MemoryWatch()
+        for (index, moment) in archive.moments.enumerated() {
+            watch.add(moment, archive.names)
+            if index % Self.step == 0 || index == archive.moments.count - 1 { samples.append((index, watch.rise)) }
+        }
+    }
+
+    /// Menurut pemeriksaan terakhir sebelum catatan itu, asal tidak terpisah oleh celah saat Tirta tidak berjalan.
+    func rise(_ index: Int, _ archive: HistoryStore.Archive) -> MemoryRise? {
+        guard let sample = samples.last?.index == index ? samples.last : samples.indices.contains(index / Self.step) ? samples[index / Self.step] : nil,
+              archive.moments[index].t - archive.moments[sample.index].t < MemoryWatch.slot else { return nil }
+        return sample.rise
+    }
+}

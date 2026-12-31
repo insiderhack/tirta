@@ -4,35 +4,41 @@ import SwiftUI
 /// yang paling lama membuat Mac sibuk minggu ini.
 struct WeekPage: View {
     var week: WeekReport
-    var load: Double
-    @State private var selected: Int?
+    /// Menyimpan hari dan jam yang dipilih, supaya bisa juga digeser dengan panah.
+    var monitor: SystemMonitor
     @State private var pointed: Int?
     /// Jam yang sedang ditunjuk di tabung per jam.
-    @State private var hour: Int?
+    @State private var pointedHour: Int?
+    @State private var showsEvents = false
 
     var body: some View {
-        let chosen = week.tanks.first { $0.day == selected && $0.record != nil } ?? week.tanks.last { $0.record != nil } ?? week.tanks[6]
+        let chosen = week.chosen(monitor.weekday)
         VStack(alignment: .leading, spacing: 0) {
             GeometryReader { area in tanks(WeekLayout(size: area.size), chosen) }
+            // Tempatnya tetap ada walau pencatatannya dimatikan, supaya tangkinya tidak berubah ukuran.
             Group {
-                details(chosen).frame(height: 158, alignment: .top).padding(.top, 12)
-                caption.padding(.top, 8)
+                if week.isOff { Color.clear } else {
+                    VStack(alignment: .leading, spacing: 8) {
+                        details(chosen).frame(height: 158, alignment: .top)
+                        caption
+                    }
+                }
             }
-            .opacity(week.isOff ? 0 : 1).accessibilityHidden(week.isOff)
+            .frame(height: 180, alignment: .top).padding(.top, 12)
         }
     }
 
     private func tanks(_ layout: WeekLayout, _ chosen: WeekReport.Tank) -> some View {
         let scale = week.scale, missing = week.tanks.prefix { $0.record == nil }.count
         return ZStack(alignment: .topLeading) {
-            WeekCanvas(levels: week.tanks.map { tank in tank.record.map { .init(total: $0.total / scale, top: $0.share(of: week.top?.id) / scale) } }, load: week.isOff ? 0 : load)
+            WeekCanvas(levels: week.tanks.map { tank in tank.record.map { .init(total: $0.total / scale, top: $0.share(of: week.top?.id) / scale) } }, load: week.isOff ? 0 : monitor.frame.recentCPU)
                 .frame(width: layout.size.width, height: layout.size.height)
                 .accessibilityHidden(true)
             ForEach(week.isOff ? 0..<0 : 0..<5, id: \.self) { step in
                 Text(Self.mark(scale * Double(step) / 4)).font(Lettering.note(11.5)).monospacedDigit().foregroundStyle(Theme.quiet.color)
                     .frame(width: WeekLayout.axis - 10, height: 14, alignment: .trailing)
                     .offset(y: layout.y(Double(step) / 4) - 7)
-                    .allowsHitTesting(false)
+                    .allowsHitTesting(false).accessibilityHidden(true)
             }
             if missing > 0, !week.isFull { empty(layout, missing) }
             ForEach(Array(week.tanks.enumerated()), id: \.element.id) { index, tank in
@@ -45,7 +51,8 @@ struct WeekPage: View {
     private func day(_ tank: WeekReport.Tank, _ index: Int, _ layout: WeekLayout, isChosen: Bool, _ scale: Double) -> some View {
         let plate = layout.plate(index), frame = layout.frame(index), (value, unit) = Lettering.split(Format.plate(tank.busy))
         let isWide = plate.width > 96
-        return ZStack(alignment: .topLeading) {
+        let column = Column(rects: [plate, frame])
+        return Button { monitor.weekday = tank.day } label: { ZStack(alignment: .topLeading) {
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 4) {
                     // "Wednesday" tidak muat di sebelah tanda peringatan.
@@ -81,13 +88,18 @@ struct WeekPage: View {
                 .offset(x: frame.minX, y: frame.minY)
         }
         .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
-        .contentShape(Column(rects: [plate, frame]))
+        .contentShape([.interaction, .focusEffect, .accessibility], column).accessibilityHidden(true) }
+        .buttonStyle(.plain)
+        .contentShape([.interaction, .focusEffect, .accessibility], column)
         .onHover { inside in if inside { pointed = tank.day } else if pointed == tank.day { pointed = nil } }
-        .onTapGesture { selected = tank.day }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(say("\(tank.name), sibuk \(Format.lasting(tank.busy))", "\(tank.name), busy for \(Format.lasting(tank.busy))"))
-        .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { selected = tank.day }
+        .accessibilityLabel(say("\(tank.name), sibuk \(Format.lasting(tank.busy))", "\(tank.name), busy for \(Format.lasting(tank.busy))") + warnings(tank))
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
+    }
+
+    /// Tanda segitiga di papan harinya, dalam kata-kata.
+    private func warnings(_ tank: WeekReport.Tank) -> String {
+        let count = tank.record?.events.count ?? 0
+        return count == 0 ? "" : say(", \(count) kejadian penting", count == 1 ? ", 1 notable event" : ", \(count) notable events")
     }
 
     @ViewBuilder private func outline(_ corner: CGFloat, _ isChosen: Bool, _ isPointed: Bool) -> some View {
@@ -143,28 +155,28 @@ struct WeekPage: View {
     private func details(_ tank: WeekReport.Tank) -> some View {
         HStack(alignment: .top, spacing: 44) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(Format.longDay(tank.date)).font(Lettering.title(14))
+                Text(Format.longDay(tank.date)).font(Lettering.title(14)).accessibilityAddTraits(.isHeader)
                 dayline(tank)
-                HourTubes(record: tank.record, top: week.top?.id, pointed: $hour).padding(.top, 5)
+                HourTubes(record: tank.record, top: week.top?.id, pointed: $pointedHour, held: Bindable(monitor).hour).padding(.top, 5)
             }
-            .frame(maxWidth: 420, alignment: .leading)
+            .frame(maxWidth: 420, alignment: .leading).accessibilityElement(children: .contain)
             VStack(alignment: .leading, spacing: 5) {
-                Text(say("Penyebab sibuk", "What kept it busy")).font(Lettering.title(14)).padding(.bottom, 2)
+                Text(say("Penyebab sibuk", "What kept it busy")).font(Lettering.title(14)).accessibilityAddTraits(.isHeader).padding(.bottom, 2)
                 causes(tank)
             }
-            .frame(maxWidth: 300, alignment: .leading)
+            .frame(maxWidth: 300, alignment: .leading).accessibilityElement(children: .contain)
             VStack(alignment: .leading, spacing: 0) {
-                Text(say("Kejadian penting", "Notable events")).font(Lettering.title(14)).padding(.bottom, 3)
+                Text(say("Kejadian penting", "Notable events")).font(Lettering.title(14)).accessibilityAddTraits(.isHeader).padding(.bottom, 3)
                 events(tank.record?.events ?? [])
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .contain)
         }
         .padding(.horizontal, 2)
     }
 
     private func dayline(_ tank: WeekReport.Tank) -> some View {
         Group {
-            if let hour, let record = tank.record {
+            if let hour = pointedHour ?? monitor.hour, let record = tank.record {
                 let start = String(format: "%02d", hour) + say(".00", ":00")
                 let cause = record.causes.max { $0.hours[hour] < $1.hours[hour] }.flatMap { $0.hours[hour] > 0 ? $0.name : nil }
                 Text(say("Pukul \(start) sibuk ", "At \(start) busy for ")) + Text(Format.lasting(record.busy[hour])).fontWeight(.bold).foregroundStyle(Theme.ink.color)
@@ -174,6 +186,8 @@ struct WeekPage: View {
             }
         }
         .font(.system(size: 12.5)).foregroundStyle(Theme.quiet.color).lineLimit(1)
+        // Isinya sama dengan yang dibacakan tabung per jam di bawahnya.
+        .accessibilityHidden(true)
     }
 
     @ViewBuilder private func causes(_ tank: WeekReport.Tank) -> some View {
@@ -207,18 +221,36 @@ struct WeekPage: View {
                 .font(.system(size: 12.5)).foregroundStyle(Theme.quiet.color).fixedSize(horizontal: false, vertical: true).padding(.top, 3)
         }
         let shown = all.suffix(all.count > 4 ? 3 : 4)
-        ForEach(Array(shown.enumerated()), id: \.offset) { index, event in
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(Format.clock(event.start)).fontWeight(.bold).monospacedDigit().frame(width: 42, alignment: .leading)
-                Text(event.title).lineLimit(1).truncationMode(.tail)
-            }
-            .font(.system(size: 12.5)).frame(height: 28).frame(maxWidth: 340, alignment: .leading)
-            .overlay(alignment: .top) { if index > 0 { Rectangle().fill(Theme.grid.color).frame(height: 1).frame(maxWidth: .infinity) } }
-            .help(event.title)
-        }
+        EventRows(events: Array(shown), onOpen: open).frame(maxWidth: 340, alignment: .leading)
         if all.count > shown.count {
-            Text(say("dan \(all.count - shown.count) kejadian sebelumnya", "and \(all.count - shown.count) earlier")).font(.system(size: 11.5)).foregroundStyle(Theme.quiet.color).padding(.top, 4)
+            Button { showsEvents = true } label: {
+                HStack(spacing: 4) {
+                    Text(say("dan \(all.count - shown.count) kejadian sebelumnya", "and \(all.count - shown.count) earlier")).underline()
+                    Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .bold)).accessibilityHidden(true)
+                }
+                .font(.system(size: 11.5)).foregroundStyle(Theme.quiet.color).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).padding(.top, 4)
+            .popover(isPresented: $showsEvents, arrowEdge: .trailing) { allEvents(all) }
         }
+    }
+
+    private func allEvents(_ all: [DayRecord.Event]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(say("\(all.count) kejadian penting", "\(all.count) notable events")).font(Lettering.title(14)).accessibilityAddTraits(.isHeader)
+            ScrollView { EventRows(events: all, onOpen: open) }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(height: min(CGFloat(all.count), 10) * EventRows.height)
+        }
+        .padding(16).frame(width: 400)
+        .foregroundStyle(Theme.ink.color)
+        .background(Theme.surface.color)
+    }
+
+    /// Membuka halaman 24 jam di catatan pertama kejadiannya.
+    private func open(_ event: DayRecord.Event) {
+        showsEvents = false
+        monitor.show(at: event.start + HistoryStore.pace)
     }
 
     private var caption: some View {
@@ -228,6 +260,42 @@ struct WeekPage: View {
         }
         if week.change != nil { text = text + Text(say(" Garis putus-putus adalah hari yang sama minggu lalu.", " Dashed lines show the same day last week.")) }
         return text.font(.system(size: 11)).foregroundStyle(Theme.quiet.color).lineLimit(1).frame(height: 14).padding(.leading, 2)
+    }
+}
+
+/// Kejadian satu hari. Yang masih ada di riwayat 24 jam bisa diklik untuk melihat seluruh Mac pada saat itu.
+private struct EventRows: View {
+    static let height: CGFloat = 28
+    var events: [DayRecord.Event]
+    var onOpen: (DayRecord.Event) -> Void
+    @State private var pointed: Int?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(events.enumerated()), id: \.offset) { index, event in
+                if Preferences.shared.keepsHistory, event.start > Date.now.timeIntervalSince1970 - HistoryStore.span {
+                    Button { onOpen(event) } label: { row(event, index, opens: true) }
+                        .buttonStyle(.plain)
+                        .onHover { inside in if inside { pointed = index } else if pointed == index { pointed = nil } }
+                        .help(event.title + say(". Klik untuk melihat seluruh Mac saat itu.", ". Click to see the whole Mac at that time."))
+                } else {
+                    row(event, index, opens: false).help(event.title).accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+
+    private func row(_ event: DayRecord.Event, _ index: Int, opens: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(Format.clock(event.start)).fontWeight(.bold).monospacedDigit().frame(minWidth: 42, alignment: .leading).fixedSize()
+            Text(event.title).lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: 0)
+            if opens { Image(systemName: "chevron.right").font(.system(size: 9.5, weight: .bold)).foregroundStyle(Theme.quiet.color).accessibilityHidden(true) }
+        }
+        .font(.system(size: 12.5)).frame(height: Self.height)
+        .overlay(alignment: .top) { if index > 0 { Rectangle().fill(Theme.grid.color).frame(height: 1) } }
+        .background { RoundedRectangle(cornerRadius: 7).fill(Theme.focus.color.opacity(pointed == index ? 0.14 : 0)).padding(.horizontal, -8) }
+        .contentShape(Rectangle())
     }
 }
 
@@ -245,10 +313,12 @@ private struct HourTubes: View {
     var record: DayRecord?
     var top: String?
     @Binding var pointed: Int?
+    /// Jam yang ditahan, dengan klik atau panah.
+    @Binding var held: Int?
 
     var body: some View {
         GeometryReader { area in
-            let step = area.size.width / 24
+            let step = area.size.width / 24, chosen = pointed ?? held
             Canvas { context, size in
                 let high = size.height - 16
                 for hour in 0..<24 {
@@ -263,7 +333,7 @@ private struct HourTubes: View {
                         inside.fill(Path(CGRect(x: tube.minX, y: tube.maxY - all, width: tube.width, height: all)), with: .color(Theme.focus.color))
                         inside.fill(Path(CGRect(x: tube.minX, y: tube.maxY - blue, width: tube.width, height: blue)), with: .color(Theme.liquid.color))
                     }
-                    context.stroke(shell, with: .color(pointed == hour ? Theme.ink.color : Theme.grid.color), lineWidth: pointed == hour ? 1.5 : 1)
+                    context.stroke(shell, with: .color(chosen == hour ? Theme.ink.color : Theme.grid.color), lineWidth: chosen == hour ? held == hour ? 2 : 1.5 : 1)
                 }
                 for hour in [0, 6, 12, 18] {
                     let text = Text(String(format: "%02d", hour) + say(".00", ":00")).font(.system(size: 10)).foregroundStyle(Theme.quiet.color)
@@ -274,7 +344,20 @@ private struct HourTubes: View {
             .onContinuousHover { phase in
                 if case .active(let point) = phase { pointed = min(max(Int(point.x / step), 0), 23) } else { pointed = nil }
             }
+            .onTapGesture { point in
+                let hour = min(max(Int(point.x / step), 0), 23)
+                held = held == hour ? nil : hour
+            }
         }
-        .accessibilityHidden(true)
+        .spokenSlider(say("Sibuk per jam", "Busy time by hour"), spoken) { held = min(max((held ?? ($0 > 0 ? -1 : 24)) + $0, 0), 23) }
+    }
+
+    /// Jam yang dipilih, atau semua jam yang sibuknya semenit lebih.
+    private var spoken: String {
+        guard let record else { return "" }
+        func tell(_ hour: Int) -> String { say("pukul \(hour), \(Format.lasting(record.busy[hour]))", "at \(hour):00, \(Format.lasting(record.busy[hour]))") }
+        if let held { return tell(held) }
+        let busy = record.busy.indices.filter { record.busy[$0] >= 60 }
+        return busy.isEmpty ? say("santai sepanjang hari", "relaxed all day") : busy.map(tell).joined(separator: "; ")
     }
 }

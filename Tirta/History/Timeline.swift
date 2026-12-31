@@ -23,11 +23,14 @@ struct Timeline: View {
             .help(replay.isPlaying ? say("Berhenti", "Pause") : say("Putar dari waktu ini. Satu jam selesai dalam satu setengah menit.", "Play from this time. One hour takes a minute and a half."))
             .accessibilityLabel(replay.isPlaying ? say("Berhenti", "Pause") : say("Putar", "Play"))
             if replay.archive == nil || replay.moments.isEmpty {
-                Text(replay.archive == nil ? say("Membaca riwayat…", "Reading history…")
-                     : Preferences.shared.keepsHistory ? say("Riwayat baru mulai dicatat. Tunggu sekitar satu menit, lalu buka lagi.", "History has only just started. Wait about a minute, then open this again.")
-                     : say("Pencatatan riwayat sedang dimatikan di Pengaturan.", "History is turned off in Settings."))
-                    .font(.system(size: 12.5)).foregroundStyle(Theme.quiet.color)
-                    .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
+                Group {
+                    if replay.archive != nil, !Preferences.shared.keepsHistory { HistoryOff() } else {
+                        Text(replay.archive == nil ? say("Membaca riwayat…", "Reading history…")
+                             : say("Riwayat baru mulai dicatat. Tunggu sekitar satu menit, lalu buka lagi.", "History has only just started. Wait about a minute, then open this again."))
+                    }
+                }
+                .font(.system(size: 12.5)).foregroundStyle(Theme.quiet.color)
+                .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
             } else {
                 track
             }
@@ -68,7 +71,8 @@ struct Timeline: View {
             ZStack(alignment: .topLeading) {
                 line(width)
                 ForEach(marks(width)) { episode in mark(episode, width) }
-                if let pointed { note(pointed, width) }
+                // Momen yang sedang dibuka tetap berketerangan, jadi tidak perlu ditunjuk terus.
+                if let shown = pointed ?? replay.episodes.first(where: { $0.worst == replay.index }) { note(shown, width) }
             }
         }
     }
@@ -96,10 +100,7 @@ struct Timeline: View {
         }
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 0).onChanged { replay.select(replay.start + min(max($0.location.x / width, 0), 1) * HistoryStore.span) })
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(say("Garis waktu 24 jam", "24-hour timeline"))
-        .accessibilityValue(replay.moment.map { Format.moment($0.t) } ?? "")
-        .accessibilityAdjustableAction { replay.move($0 == .increment ? 30 : -30) }
+        .spokenSlider(say("Garis waktu 24 jam", "24-hour timeline"), replay.moment.map { Format.moment($0.t) } ?? "") { replay.move($0 * 30) }
     }
 
     private static let markSize: CGFloat = 17
@@ -137,16 +138,26 @@ struct Timeline: View {
             Text(episode.when).monospacedDigit().foregroundStyle(Theme.quiet.color)
         }
         .font(.system(size: 11))
-        .padding(.horizontal, 9).padding(.vertical, 6)
+        .padding(.horizontal, 9).padding(.vertical, 4)
         .background(Theme.surface.color, in: RoundedRectangle(cornerRadius: 7))
         .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.grid.color) }
         .frame(width: room, alignment: middle < room / 2 ? .leading : middle > width - room / 2 ? .trailing : .center)
-        .offset(x: min(max(middle - room / 2, 0), max(width - room, 0)), y: 42)
+        .offset(x: min(max(middle - room / 2, 0), max(width - room, 0)), y: 41)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
     private func x(_ time: Double, _ width: CGFloat) -> CGFloat { CGFloat((time - replay.start) / HistoryStore.span) * width }
+}
+
+/// Pengganti riwayat selama pencatatannya dimatikan, dengan jalan untuk menyalakannya di tempat.
+struct HistoryOff: View {
+    var body: some View {
+        HStack(spacing: 14) {
+            Text(say("Riwayat 24 jam sedang dimatikan. Catatannya kecil dan hanya disimpan di Mac ini.", "The 24-hour history is turned off. Its notes are small and stay on this Mac."))
+            LinkText(text: say("Nyalakan", "Turn on")) { Preferences.shared.keepsHistory = true }
+        }
+    }
 }
 
 /// Daftar momen penting. Tetap terbuka setelah satu dipilih, supaya bisa dilihat satu per satu.
@@ -156,7 +167,7 @@ struct EpisodeList: View {
     var body: some View {
         // Paling banyak `Episode.limit` baris, jadi tidak perlu digulir.
         VStack(alignment: .leading, spacing: 2) {
-            Text(say("Momen penting", "Notable moments")).font(Lettering.title(14)).padding(.horizontal, 10).padding(.bottom, 6)
+            Text(say("Momen penting", "Notable moments")).font(Lettering.title(14)).accessibilityAddTraits(.isHeader).padding(.horizontal, 10).padding(.bottom, 6)
             ForEach(replay.episodes) { episode in EpisodeRow(episode: episode, isOpen: replay.index == episode.worst) { replay.open(episode) } }
         }
         .padding(.horizontal, 8).padding(.vertical, 14)

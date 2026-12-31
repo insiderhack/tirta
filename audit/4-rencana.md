@@ -27,11 +27,19 @@ Dikerjakan 31 Desember 2026 dan diterbitkan sebagai 0.3.5 beta. Dua butir belum 
 
 ## Tahap 2: yang paling terasa bagi pengguna
 
-- [ ] **[U1](3-ui-ux.md#u1)** dan **[U7](3-ui-ux.md#u7)** Semua fitur bisa dijalankan dengan keyboard, dan keterangan grafik tidak hanya muncul saat ditunjuk.
-- [ ] **[U6](3-ui-ux.md#u6)** VoiceOver menyebut hal yang selama ini terlewat.
-- [ ] **[U8](3-ui-ux.md#u8)** Kejadian mingguan bisa diklik.
-- [ ] **[P3](1-performa.md#p3)** Geseran garis waktu lebih ringan. *Selesai kalau* satu langkah di bawah 3 milidetik.
-- [ ] **[P4](1-performa.md#p4)** Riwayat terbuka lebih cepat. *Selesai kalau* 24 jam terbaca di bawah setengah detik.
+Lima butir pertama dikerjakan 31 Desember 2026 dan diterbitkan sebagai 0.4.0 beta. Kecepatannya diukur dengan riwayat 24 jam yang sama (8.529 catatan), kode lama dan baru bergantian, tiga kali, dan isi yang terbaca sama persis:
+
+| | Sebelum | Sesudah |
+| --- | --- | --- |
+| Satu langkah geser, nilai tengah | 8,7 milidetik | 0,02 milidetik |
+| Satu langkah geser, paling lama | 10,6 milidetik | 0,18 milidetik |
+| Membaca 24 jam | 1,2 detik | 0,25 detik |
+
+- [x] **[U1](3-ui-ux.md#u1)** dan **[U7](3-ui-ux.md#u7)** Semua fitur bisa dijalankan dengan keyboard, dan keterangan grafik tidak hanya muncul saat ditunjuk.
+- [x] **[U6](3-ui-ux.md#u6)** VoiceOver menyebut hal yang selama ini terlewat. Diperiksa dari susunan dan tindakan aksesibilitasnya, belum didengarkan dengan VoiceOver sungguhan.
+- [x] **[U8](3-ui-ux.md#u8)** Kejadian mingguan bisa diklik.
+- [x] **[P3](1-performa.md#p3)** Geseran garis waktu lebih ringan. *Selesai kalau* satu langkah di bawah 3 milidetik.
+- [x] **[P4](1-performa.md#p4)** Riwayat terbuka lebih cepat. *Selesai kalau* 24 jam terbaca di bawah setengah detik.
 - [ ] **[P1](1-performa.md#p1)** Laju gambar jendela mini mengikuti arusnya. Perlu dinilai dengan mata.
 - [ ] **[K7](2-keamanan.md#k7)** Penghapusan yang tuntas, dan cara menghapus Tirta.
 

@@ -36,13 +36,14 @@ struct AppDetail: View {
     @State private var trace: AppTrace?
     /// Letak kursor, 0...1, dipakai bersama ketiga grafik.
     @State private var cursor: Double?
+    @State private var keys = UUID()
     private static let width: CGFloat = 500, columns = 250
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 if let path = app.path { Image(nsImage: AppIcons.icon(path)).resizable().frame(width: 24, height: 24) }
-                Text(app.name).font(Lettering.title(16, .heavy)).lineLimit(1)
+                Text(app.name).font(Lettering.title(16, .heavy)).lineLimit(1).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Text(cursor.map { Format.moment((trace?.start ?? 0) + $0 * HistoryStore.span) } ?? say("24 jam terakhir", "Last 24 hours"))
                     .monospacedDigit().foregroundStyle(Theme.quiet.color)
@@ -52,13 +53,13 @@ struct AppDetail: View {
                 chart(trace, say("Memori", "Memory"), \.memory) { Format.memory(UInt64($0)) }
                 chart(trace, "Disk", \.disk, Format.rate)
                 HourMarks(start: trace.start, end: trace.end).frame(height: 12).padding(.top, -8)
-                Text(say("Klik grafik untuk melihat seluruh Mac pada waktu itu. Kosong berarti aplikasi ini tidak termasuk yang terbesar, atau Tirta tidak berjalan.",
-                         "Click a chart to see the whole Mac at that time. Blank means this app was not among the largest, or Tirta was not running."))
+                Text(say("Klik grafik untuk melihat seluruh Mac pada waktu itu, atau pilih dengan panah kiri dan kanan lalu tekan Return. Kosong berarti aplikasi ini tidak termasuk yang terbesar, atau Tirta tidak berjalan.",
+                         "Click a chart to see the whole Mac at that time, or pick one with the left and right arrows and press Return. Blank means this app was not among the largest, or Tirta was not running."))
                     .font(.system(size: 11)).foregroundStyle(Theme.quiet.color).fixedSize(horizontal: false, vertical: true)
+            } else if trace != nil, !Preferences.shared.keepsHistory {
+                HistoryOff().fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, minHeight: 60)
             } else {
-                Text(trace == nil ? say("Membaca riwayat…", "Reading history…")
-                     : Preferences.shared.keepsHistory ? say("Belum ada catatan untuk aplikasi ini. Yang dicatat hanya aplikasi terbesar di setiap waktu.", "Nothing recorded for this app yet. Only the largest apps at each moment are recorded.")
-                     : say("Pencatatan riwayat sedang dimatikan di Pengaturan.", "History is turned off in Settings."))
+                Text(trace == nil ? say("Membaca riwayat…", "Reading history…") : say("Belum ada catatan untuk aplikasi ini. Yang dicatat hanya aplikasi terbesar di setiap waktu.", "Nothing recorded for this app yet. Only the largest apps at each moment are recorded."))
                     .foregroundStyle(Theme.quiet.color).frame(maxWidth: .infinity, minHeight: 60)
             }
         }
@@ -67,15 +68,42 @@ struct AppDetail: View {
         .frame(width: Self.width + 36)
         .foregroundStyle(Theme.ink.color)
         .background(Theme.surface.color)
+        .onAppear { DashboardKeys.shared.detail = (keys, press) }
+        .onDisappear { if DashboardKeys.shared.detail?.owner == keys { DashboardKeys.shared.detail = nil } }
         .task(id: app.id) {
             let archive = await HistoryStore.shared.load(), id = app.id
             trace = await Task.detached { AppTrace(archive, id: id) }.value
         }
     }
 
+    /// `true` berarti tombolnya dipakai.
+    private func press(_ key: NSEvent.SpecialKey) -> Bool {
+        guard let trace, !trace.points.isEmpty else { return false }
+        switch key {
+        case .leftArrow: slide(-1)
+        case .rightArrow: slide(1)
+        case .carriageReturn, .enter:
+            guard let cursor else { return false }
+            onJump(trace.start + cursor * HistoryStore.span)
+        default: return false
+        }
+        return true
+    }
+
+    /// Satu langkah selebar satu kolom grafik, dimulai dari yang terbaru.
+    private func slide(_ way: Int) {
+        let count = Double(Self.columns), now = cursor.map { Int($0 * count) } ?? Self.columns
+        cursor = (Double(min(max(now + way, 0), Self.columns - 1)) + 0.5) / count
+    }
+
     private func chart(_ trace: AppTrace, _ title: String, _ value: KeyPath<AppTrace.Point, Double>, _ format: @escaping (Double) -> String) -> some View {
         let columns = trace.columns(Self.columns, value), peak = columns.compactMap { $0 }.max() ?? 0
         let pointed = cursor.map { columns[min(Int($0 * Double(Self.columns)), Self.columns - 1)] }
+        var spoken = ""
+        if let cursor {
+            let value = (pointed ?? nil).map(format) ?? say("tidak tercatat", "not recorded")
+            spoken = Format.moment(trace.start + cursor * HistoryStore.span) + ", " + value
+        }
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 5) {
                 Text(title).font(Lettering.title(12))
@@ -111,8 +139,8 @@ struct AppDetail: View {
             }
             .onTapGesture { point in onJump(trace.start + min(max(point.x / Self.width, 0), 1) * HistoryStore.span) }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(say("\(title), tertinggi \(format(peak)) dalam 24 jam", "\(title), peak \(format(peak)) in 24 hours"))
+        .spokenSlider(say("\(title), tertinggi \(format(peak)) dalam 24 jam", "\(title), peak \(format(peak)) in 24 hours"), spoken, slide: slide)
+        .accessibilityAction(named: say("Lihat Mac pada waktu itu", "See the Mac at that time")) { if let cursor { onJump(trace.start + cursor * HistoryStore.span) } }
     }
 }
 

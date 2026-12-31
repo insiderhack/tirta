@@ -5,7 +5,7 @@ import SwiftUI
 struct FlowPanels: View {
     struct Channel: Identifiable {
         typealias Series = (name: String, values: [Double])
-        enum Kind { case cpu, network, disk }
+        enum Kind: CaseIterable { case cpu, network, disk }
         var id: Kind
         var title: String
         var symbol: String?
@@ -32,8 +32,12 @@ struct FlowPanels: View {
     var pace: Double
     /// Waktu yang ditampilkan saat putar ulang; nil berarti sekarang.
     var moment: Double?
+    /// Keterangan yang ditahan, dan cara menahannya.
+    var pin: ChartPin?
+    var onPin: (Channel.Kind, Int?) -> Void
     var onSelect: (String) -> Void
-    @State private var cursor: (channel: Int, x: CGFloat)?
+    /// Titik yang sedang ditunjuk kursor.
+    @State private var cursor: (channel: Channel.Kind, back: Int)?
 
     var body: some View {
         let channels = [
@@ -49,13 +53,15 @@ struct FlowPanels: View {
                 FlowCanvas(channels: channels, threads: frame.now.cpu.threads, samples: frame.samples, interval: pace)
                     .frame(width: area.size.width, height: area.size.height)
                     .accessibilityHidden(true)
-                Text(say("Air mengalir dari chip ke tangki, lalu ke panel di bawahnya. Yang dilepas dan riwayat yang lewat \(Format.span(interval)) dibuang ke pusaran. Klik lapisan atau namanya untuk rinciannya.",
-                         "Water flows from the chip into the tanks, then to the panels below. Whatever is released, and history older than \(Format.span(interval)), drains into the whirlpool. Click a layer or its name for details."))
+                Text(say("Air mengalir dari chip ke tangki, lalu ke panel di bawahnya. Yang dilepas dan riwayat yang lewat \(Format.span(interval)) dibuang ke pusaran. Klik lapisan, nama, atau grafik untuk rinciannya.",
+                         "Water flows from the chip into the tanks, then to the panels below. Whatever is released, and history older than \(Format.span(interval)), drains into the whirlpool. Click a layer, name or chart for details."))
                     .font(.system(size: 11)).foregroundStyle(Theme.quiet.color)
-                    .offset(x: 2, y: layout.plots[0].maxY + FlowLayout.foot + 22)
+                    .lineLimit(1).offset(x: 2, y: layout.plots[0].maxY + FlowLayout.foot + 22)
                 threads(layout.rack)
                 ForEach(Array(channels.enumerated()), id: \.element.id) { index, channel in
                     let plot = layout.plots[index]
+                    // Satu kelompok untuk VoiceOver: judul, lalu grafiknya, sebelum pindah ke panel berikutnya.
+                    ZStack(alignment: .topLeading) {
                     header(channel).offset(x: plot.minX, y: plot.minY - FlowLayout.head)
                     if channel.id == .disk, let app = frame.diskUser {
                         diskUser(app).frame(width: plot.width - 48, alignment: .trailing)
@@ -70,7 +76,9 @@ struct FlowPanels: View {
                     .font(.system(size: 10)).foregroundStyle(Theme.quiet.color)
                     .padding(.leading, FlowLayout.outlet + 12).padding(.trailing, 2)
                     .frame(width: plot.width, height: FlowLayout.foot, alignment: .bottom)
-                    .offset(x: plot.minX, y: plot.maxY)
+                    .offset(x: plot.minX, y: plot.maxY).accessibilityHidden(true)
+                    }
+                    .accessibilityElement(children: .contain)
                 }
             }
         }
@@ -107,7 +115,7 @@ struct FlowPanels: View {
         }
         .frame(width: rack.width)
         .help(text)
-        .accessibilityElement().accessibilityLabel(text)
+        .accessibilityElement().accessibilityLabel(text).accessibilityAddTraits(.isStaticText)
         .offset(x: rack.minX, y: rack.minY)
     }
 
@@ -132,6 +140,7 @@ struct FlowPanels: View {
         }
         .fixedSize()
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 
     /// Kotak warna di sini memakai posisi yang sama dengan grafiknya: di atas atau di bawah garis tengah.
@@ -157,29 +166,59 @@ struct FlowPanels: View {
             .padding(.horizontal, 5).padding(.vertical, 1)
             .background(Theme.surface.color.opacity(0.72), in: Capsule())
             .offset(x: plot.minX + 7, y: plot.minY + 6)
-            .allowsHitTesting(false)
+            .allowsHitTesting(false).accessibilityHidden(true)
         if let symbol = channel.symbol {
             let port = layout.port(index)
             Image(systemName: symbol)
                 .font(.system(size: 15)).foregroundStyle(Theme.ink.color)
                 .frame(width: 34, height: 34)
+                .accessibilityHidden(true)
                 .offset(x: port.x - 17, y: port.y - 17)
                 .help(channel.id == .disk ? say("Air di pipa atas sedang dibaca, di pipa bawah sedang ditulis.", "The upper pipe is being read, the lower one written.")
                                            : say("Air di pipa atas sedang diunduh, di pipa bawah sedang diunggah.", "The upper pipe is downloading, the lower one uploading."))
         }
+        let held = pin?.channel == channel.id ? pin?.place(frame, isPast: moment != nil) : nil
+        let pointed = cursor?.channel == channel.id ? cursor?.back : nil
         Color.clear.contentShape(Rectangle())
             .frame(width: plot.width, height: plot.height)
             .onContinuousHover { phase in
-                if case .active(let point) = phase { cursor = (index, point.x) } else { cursor = nil }
+                if case .active(let point) = phase { cursor = (channel.id, back(point.x, plot)) } else { cursor = nil }
             }
+            // Klik menahan keterangannya; klik lagi di tempat yang sama melepasnya.
+            .onTapGesture { point in
+                let place = back(point.x, plot)
+                onPin(channel.id, held.map { abs($0 - place) <= 2 } == true ? nil : place)
+            }
+            .spokenSlider(say("Grafik \(channel.title)", "\(channel.title) chart"), note(channel, held ?? 0).lines.joined(separator: ", ")) {
+                onPin(channel.id, min(max((held ?? 0) - $0, 0), Frame.capacity - 1))
+            }
+            .onChange(of: pin) { if let held { Spoken.tell(note(channel, held).lines.joined(separator: ", ")) } }
             .offset(x: plot.minX, y: plot.minY)
-        if let cursor, cursor.channel == index {
-            Rectangle().fill(Theme.ink.color.opacity(0.7)).frame(width: 1, height: plot.height)
-                .offset(x: plot.minX + cursor.x, y: plot.minY).allowsHitTesting(false)
-            HistoryTooltip(back: Int((1 - cursor.x / plot.width) * CGFloat(Frame.capacity)), interval: interval, moment: moment,
-                           format: channel.format, series: channel.series.map { (channel.id == .cpu ? "CPU" : $0.name, $0.values) })
-                .offset(x: plot.minX + (cursor.x > plot.width / 2 ? cursor.x - 140 : cursor.x + 10), y: plot.minY + 6)
+        if let held { marker(held, plot, isHeld: true) }
+        if let pointed { marker(pointed, plot, isHeld: false) }
+        if let shown = pointed ?? held {
+            let x = x(shown, plot), isRight = x > plot.width / 2
+            note(channel, shown).frame(width: 130, alignment: isRight ? .trailing : .leading)
+                .offset(x: plot.minX + (isRight ? x - 138 : x + 8), y: plot.minY + 6).allowsHitTesting(false)
         }
+    }
+
+    private func back(_ x: CGFloat, _ plot: CGRect) -> Int { min(max(Int((1 - x / plot.width) * CGFloat(Frame.capacity)), 0), Frame.capacity - 1) }
+    private func x(_ back: Int, _ plot: CGRect) -> CGFloat { (1 - (CGFloat(back) + 0.5) / CGFloat(Frame.capacity)) * plot.width }
+
+    private func note(_ channel: Channel, _ back: Int) -> HistoryTooltip {
+        HistoryTooltip(back: back, interval: interval, moment: moment, format: channel.format,
+                       series: channel.series.map { (channel.id == .cpu ? "CPU" : $0.name, $0.values) })
+    }
+
+    /// Garis penunjuk. Yang ditahan berkepala, seperti tongkat ukur yang ditancapkan di air.
+    private func marker(_ back: Int, _ plot: CGRect, isHeld: Bool) -> some View {
+        Rectangle().fill(Theme.ink.color.opacity(isHeld ? 1 : 0.7)).frame(width: isHeld ? 1.5 : 1, height: plot.height)
+            .overlay(alignment: .top) {
+                if isHeld { Circle().fill(Theme.ink.color).stroke(Theme.surface.color, lineWidth: 1.5).frame(width: 8, height: 8).offset(y: -4) }
+            }
+            .offset(x: plot.minX + x(back, plot) - (isHeld ? 0.75 : 0.5), y: plot.minY)
+            .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 

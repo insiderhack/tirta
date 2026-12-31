@@ -20,7 +20,7 @@ struct Wordmark: View {
         }
         .frame(width: Self.size.width * scale, height: height)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Tirta")
+        .accessibilityLabel("Tirta").accessibilityAddTraits(.isImage)
     }
 
     private static func pipes(_ draw: (inout Path) -> Void) -> Path {

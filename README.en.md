@@ -44,7 +44,7 @@ Most system monitors give you numbers and leave you to find the cause. Tirta giv
 - 🔔 **Few notifications.** When memory is almost full, the Mac overheats, or one app stays busy for too long. Off until you turn them on.
 - 🌡️ **Temperature, fans, battery and power.** Shown only when your Mac reports them; click the battery to see its health. Tirta only reads; it never controls the fans.
 - 💧 **Your choice of menu bar.** Show CPU, memory, temperature, power, or just the icon.
-- ⌨️ **Keyboard shortcut.** Bring up Tirta from any app. Off until you choose the keys in Settings.
+- ⌨️ **Works without a mouse.** Every page has [its own keys](#keyboard), and VoiceOver can read it all. You can also bring up Tirta from any app with a shortcut you choose in Settings.
 - ⬇️ **News of new versions.** Tirta tells you and opens the download page. It never installs anything by itself.
 - 🌗 **Light and dark, Indonesian and English.** Follows your Mac, or choose in Settings.
 - 🪶 **Stops when you are not looking.** Animation shuts down completely when the window is closed.
@@ -81,7 +81,7 @@ Most system monitors give you numbers and leave you to find the cause. Tirta giv
 
 - The water level is how long your Mac was busy that day. Orange is the app that kept it busy the longest this week.
 - Dashed lines show the same day last week. They appear once Tirta has recorded two weeks.
-- Click a day to see its busy hours, what caused them, and its notable events.
+- Click a day to see its busy hours, what caused them, and its notable events. Click an event from the last 24 hours to see the whole Mac at that time.
 - After seven recorded days you can save the summary as an image from the **⋯** button, with app names hidden if you like.
 - Only one small note per day is kept, for 14 days, on your Mac. Turning this off in **Settings** deletes the notes right away.
 
@@ -106,6 +106,18 @@ Click **24 hours**, then drag the timeline or press play. Orange means the Mac w
 - Records live in `~/Library/Application Support/io.github.insiderhack.Tirta/History` and take about 5-10 MB. They are never sent anywhere, and anything older than 24 hours deletes itself once Tirta has been running for an hour.
 - You can turn this off in **Settings**, which erases the history right away.
 - For a complete history, turn on **Open Tirta at login** in the same place.
+
+## Keyboard
+
+| Key | Now | 24 hours | This week |
+| --- | --- | --- | --- |
+| ⌘1, ⌘2, ⌘3 | Open the page | Open the page | Open the page |
+| ← → | Move the chart note | Back or forward 5 minutes | Change day |
+| ↓ ↑ | Choose a chart | Choose a chart | Go to the hourly detail, or back |
+| Space | | Play or pause | |
+| Esc | Release the note | Back to Now | Back to Now |
+
+Clicking a chart also pins its note. While a note is pinned, ← → move it on any page, and Esc releases it first. All of these keys are listed in the **View** menu too.
 
 ## Install
 

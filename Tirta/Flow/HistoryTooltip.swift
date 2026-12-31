@@ -9,16 +9,21 @@ struct HistoryTooltip: View {
     var format: (Double) -> String
     var series: [(name: String, values: [Double])]
 
-    var body: some View {
-        let lines = series.compactMap { item -> String? in
+    /// Waktunya, lalu nilai setiap seri.
+    var lines: [String] {
+        let values = series.compactMap { item -> String? in
             let index = item.values.count - 1 - back
             return item.values.indices.contains(index) ? "\(item.name) \(format(item.values[index]))" : nil
         }
-        Text(([moment.map { Format.clock($0 - Double(back) * interval) } ?? say("\(Int(Double(back) * interval)) detik lalu", "\(Int(Double(back) * interval)) seconds ago")] + (lines.isEmpty ? [say("Belum ada data", "No data yet")] : lines)).joined(separator: "\n"))
+        return [moment.map { Format.clock($0 - Double(back) * interval) } ?? say("\(Int(Double(back) * interval)) detik lalu", "\(Int(Double(back) * interval)) seconds ago")] + (values.isEmpty ? [say("Belum ada data", "No data yet")] : values)
+    }
+
+    var body: some View {
+        Text(lines.joined(separator: "\n"))
             .font(.system(size: 11)).monospacedDigit().fixedSize()
             .padding(.horizontal, 8).padding(.vertical, 5)
             .background(Theme.glass.color, in: RoundedRectangle(cornerRadius: 6))
-            .allowsHitTesting(false)
+            .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 
