@@ -20,7 +20,7 @@ struct MiniPlan {
     }
 
     struct Slot: Identifiable {
-        enum Kind: Hashable { case number(Item), name(Item), heat, power, download, upload }
+        enum Kind: Hashable { case number(Item), name(Item), heat, power, download, upload, brand }
         var kind: Kind
         var x: CGFloat, y: CGFloat
         /// `x` diukur dari tepi kanan.
@@ -30,6 +30,8 @@ struct MiniPlan {
 
     static let mouth: Float = 7
     private static let pad: CGFloat = 12
+    /// Tulisan "TIRTA" di ruang yang memang kosong; tempatnya berbeda untuk setiap susunan.
+    static let brand = CGSize(width: 32, height: 8)
 
     let items: [Item], shape: Preferences.MiniShape
     private(set) var size = CGSize.zero
@@ -48,10 +50,12 @@ struct MiniPlan {
         let filled = Item.tanks.filter(items.contains), count = filled.count, lanes = max(count, 1), pad = Self.pad
         let heat = items.contains(.heat), power = items.contains(.power), side = heat || power, network = items.contains(.network)
         let isRow = shape == .row
+        // Di samping angka kalau tangkinya satu, di samping data jaringan kalau lebarnya cukup, selain itu di baris atas.
+        let brandsHeader = !isRow && count != 1 && (count == 3 || !network)
         let thick: CGFloat = isRow ? [8, 12, 15][lanes - 1] : [10, 14, 18][lanes - 1]
         // Pipa buangan sedikit lebih tebal kalau ikut membawa data jaringan.
         let thickBelow = thick + (network ? 3 : 0)
-        let top: CGFloat = isRow ? 9 : side ? 26 : 12, tankTop = top + thick + 4, tall: CGFloat = isRow ? 26 : 44
+        let top: CGFloat = isRow ? 9 : side ? 26 : brandsHeader ? 24 : 12, tankTop = top + thick + 4, tall: CGFloat = isRow ? 26 : 44
         var centers: [CGFloat] = [], bottom: CGFloat = 0
 
         if isRow {
@@ -70,15 +74,23 @@ struct MiniPlan {
             if count == 0 { x += 6 }
             if network {
                 let left = x + (count > 0 ? 2 : 6)
-                slots.append(Slot(kind: .download, x: left, y: middle - 2))
-                slots.append(Slot(kind: .upload, x: left, y: middle + 12))
+                // Tanpa tangki jendelanya pendek, jadi datanya naik sedikit supaya logonya muat di bawahnya.
+                let isShort = count == 0 && !(heat && power), first = isShort ? top - 4 : middle - 2
+                slots.append(Slot(kind: .download, x: left, y: first))
+                slots.append(Slot(kind: .upload, x: left, y: first + 14))
+                slots.append(Slot(kind: .brand, x: left, y: isShort ? first + 34 : bottom + (thickBelow - Self.brand.height) / 2))
                 x += count > 0 ? 90 : 94
             }
-            size = CGSize(width: x + (network ? 0 : count > 0 ? 2 : 20), height: bottom + thickBelow + 9)
+            size = CGSize(width: x + (network ? 0 : filled.last == .memory ? 2 : count > 0 ? 7 : 52), height: bottom + thickBelow + 9)
+            if !network {
+                // Pipanya berakhir di tangki terakhir, jadi di bawah namanya kosong.
+                slots.append(Slot(kind: .brand, x: tanks.last.map { $0.frame.minX + 23 } ?? x + 10,
+                                  y: count > 0 ? bottom + (thickBelow - Self.brand.height) / 2 : (size.height - Self.brand.height) / 2))
+            }
             centers = count > 0 ? tanks.map(\.frame.midX) : [x - (network ? 100 : 0)]
         } else {
             let gap: CGFloat = 6
-            let width: CGFloat = count == 3 ? 180 : network ? (count == 2 ? 148 : 138) : count == 2 ? 128 : count == 1 ? 104 : 122
+            let width: CGFloat = count == 3 ? 180 : network ? (count == 2 ? 148 : 138) : count == 1 ? 104 : 128
             let each = count > 0 ? (width - 2 * pad - gap * CGFloat(count - 1)) / CGFloat(count) : 0
             if heat { slots.append(Slot(kind: .heat, x: pad, y: 7)) }
             if power { slots.append(Slot(kind: .power, x: pad, y: 7, trailing: heat)) }
@@ -100,6 +112,13 @@ struct MiniPlan {
                 y += fitsOneLine ? 17 : 32
             }
             size = CGSize(width: width, height: (y + (count > 0 || network ? 7 : 5)).rounded())
+            let right = width - pad - Self.brand.width
+            if brandsHeader {
+                slots.append(Slot(kind: .brand, x: heat && power ? (width - Self.brand.width) / 2 - 2 : right, y: 10))
+            } else {
+                // Sejajar dengan nama tangki, atau dengan baris data yang terakhir.
+                slots.append(Slot(kind: .brand, x: right, y: count == 1 ? bottom + thickBelow + 31.5 : y - 13.5))
+            }
         }
 
         let side2 = thick + 5, radius = thickBelow / 2 + 2.5

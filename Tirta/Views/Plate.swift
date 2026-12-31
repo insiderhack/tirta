@@ -20,12 +20,16 @@ struct Plate: View {
         // Di jendela kecil, papan yang sempit mengutamakan namanya.
         let isWide = rect.width > 96
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 5) {
+            // Nama yang panjang, misalnya "Penyimpanan", mendahulukan hurufnya daripada ikonnya.
+            ViewThatFits(in: .horizontal) {
                 if isWide {
-                    Image(systemName: symbol).font(.system(size: 10.5, weight: .medium)).foregroundStyle(Theme.quiet.color)
+                    HStack(spacing: 5) {
+                        Image(systemName: symbol).font(.system(size: 10.5, weight: .medium)).foregroundStyle(Theme.quiet.color)
+                        Text(name).font(Lettering.title(12)).fixedSize()
+                    }
+                    Text(name).font(Lettering.title(12)).fixedSize()
                 }
-                Text(name).font(isWide ? Lettering.title(12) : .system(size: 11.5, weight: .bold))
-                    .lineLimit(1).minimumScaleFactor(0.7)
+                Text(name).font(.system(size: 11.5, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(isIdle ? Theme.quiet.color : Theme.ink.color)
             .frame(height: 13)

@@ -79,7 +79,7 @@ struct MiniView: View {
         ZStack(alignment: .topLeading) {
             MiniCanvas(plan: plan, reading: reading).allowsHitTesting(false)
             ForEach(plan.slots) { slot in
-                text(slot.kind, reading, isRow: plan.shape == .row).fixedSize().frostHalo()
+                text(slot.kind, reading, isRow: plan.shape == .row).fixedSize()
                     // Hanya yang rata kanan butuh lebar; di tempat lain lebarnya bisa menjadi negatif.
                     .frame(width: slot.trailing ? plan.size.width - 2 * slot.x : nil, alignment: .trailing)
                     .offset(x: slot.x, y: slot.y)
@@ -87,8 +87,8 @@ struct MiniView: View {
         }
         .frame(width: plan.size.width, height: plan.size.height, alignment: .topLeading)
         .foregroundStyle(Theme.ink.color)
-        .background(FrostedGlass())
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        // Hanya kacanya yang dipotong. Isinya tidak pernah sampai ke sudut, dan memotong semuanya berarti menyusun ulang jendela di setiap gambar.
+        .background(FrostedGlass().clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous)))
         .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.grid.color.opacity(0.9)) }
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { Opener.shared.dashboard() }
@@ -109,17 +109,18 @@ struct MiniView: View {
         case .number(let item):
             let (value, unit) = Lettering.split(reading.gauges[item]?.text ?? "0%")
             HStack(alignment: .top, spacing: 3.5) {
-                FadingText(text: value, font: Lettering.numeral(isRow ? 18 : 23, .heavy), color: Theme.ink)
-                FadingText(text: unit, font: Lettering.numeral(isRow ? 10 : 11, .bold), color: Theme.quietOnFrost)
+                FadingText(text: value, font: Lettering.numeral(isRow ? 18 : 23, .heavy), color: Theme.ink, hasHalo: true)
+                FadingText(text: unit, font: Lettering.numeral(isRow ? 10 : 11, .bold), color: Theme.quietOnFrost, hasHalo: true)
             }
             .fixedSize().padding(.top, isRow ? 2.5 : 3.5)
         case .name(let item):
-            Text(item.name).font(.system(size: isRow ? 10 : 10.5, weight: .semibold)).foregroundStyle(Theme.quietOnFrost.color).frame(height: 13)
+            Text(item.name).font(.system(size: isRow ? 10 : 10.5, weight: .semibold)).foregroundStyle(Theme.quietOnFrost.color).frame(height: 13).frostHalo()
         case .heat:
-            amount(reading.heat).foregroundStyle(reading.isHot ? Theme.inkHeat.color : Theme.ink.color)
-        case .power: amount(reading.power)
+            amount(reading.heat).foregroundStyle(reading.isHot ? Theme.inkHeat.color : Theme.ink.color).frostHalo()
+        case .power: amount(reading.power).frostHalo()
         case .download: rate("arrow.down", Theme.liquid, reading.network.incoming)
         case .upload: rate("arrow.up", Theme.second, reading.network.outgoing)
+        case .brand: Wordmark(height: MiniPlan.brand.height, ink: Theme.quietOnFrost.color).frostHalo()
         }
     }
 
@@ -134,6 +135,7 @@ struct MiniView: View {
             Image(systemName: symbol).font(.system(size: 9, weight: .heavy)).foregroundStyle(color.color)
             amount(Format.shortRate(bytes))
         }
+        .frostHalo()
     }
 }
 

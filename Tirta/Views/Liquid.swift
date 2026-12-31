@@ -31,6 +31,11 @@ enum Liquid {
     }
     // Badan kaca bening; tepinya memantulkan bagian latar yang lebih jauh.
     // `back` = latar di titik ini. Di tengah kaca cahayanya tidak berbelok, jadi latarnya tidak dihitung dua kali.
+    float3 clearGlass(float2 p, float3 back, float d, float2 n, float band, float3 glass, constant Water &w, texture2d<float> field) {
+        float bend = lens(d, band);
+        return mix(bend > 0 ? backdrop(p - n * bend * 120, w, field) : back, glass, 0.42);
+    }
+    // Untuk kanvas tanpa gambar arus.
     float3 clearGlass(float2 p, float3 back, float d, float2 n, float band, float3 glass, constant Water &w) {
         float bend = lens(d, band);
         return mix(bend > 0 ? backdrop(p - n * bend * 120, w) : back, glass, 0.42);
@@ -38,6 +43,8 @@ enum Liquid {
     // Tepi kaca: garis halus, lengkung yang terang di sisi cahaya dan teduh di sisi lain, serta kilau yang
     // paling kuat di kiri atas dan kanan bawah. Merah dan biru sedikit bergeser, seperti cahaya yang terurai.
     float3 glassEdge(float3 color, float3 grid, float d, float2 n, float band, float power) {
+        // Di tengah kaca semua hitungan di bawah ini hasilnya nol.
+        if (d < -max(band, 2.7)) return color;
         float facing = dot(n, float2(-0.55, -0.835));
         float bend = lens(d, band) * step(d, 0.0);
         color *= 1 - 0.24 * power * bend * saturate(0.25 - facing);

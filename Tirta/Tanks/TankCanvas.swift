@@ -44,6 +44,7 @@ final class TankRenderer: NSObject, SceneRenderer {
 
     private let queue: MTLCommandQueue
     private let tankPipelines: [MTLRenderPipelineState]
+    private let backdrop: BackdropField
     private let spritePipeline: MTLRenderPipelineState
     /// Tiga buffer bergantian supaya CPU tidak menimpa data yang sedang dibaca GPU.
     private let spriteBuffers: [MTLBuffer]
@@ -79,6 +80,7 @@ final class TankRenderer: NSObject, SceneRenderer {
                 target.destinationAlphaBlendFactor = .oneMinusSourceAlpha
                 return try device.makeRenderPipelineState(descriptor: descriptor)
             }
+            backdrop = try BackdropField(device: device)
             tankPipelines = try TankShader.bands.map { try pipeline("fullscreen", "tanks", TankShader.constants($0), blended: false) }
             spritePipeline = try pipeline("spriteVertex", "spriteFragment", blended: true)
         } catch {
@@ -102,6 +104,8 @@ final class TankRenderer: NSObject, SceneRenderer {
         let now = input.withLockUnchecked { $0 }
         let size = now.surface.size, dark = now.surface.dark
         guard now.tanks.count == fluids.count, size.width > 0, let commands = queue.makeCommandBuffer() else { return }
+        var water = Backdrop.Water(now.surface, time: moment, still: now.still)
+        guard let field = backdrop.draw(&water, size: size, in: commands) else { return }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture
         pass.colorAttachments[0].loadAction = .dontCare
@@ -153,8 +157,8 @@ final class TankRenderer: NSObject, SceneRenderer {
         encoder.setFragmentBytes(&scene, length: MemoryLayout<Scene>.stride, index: 0)
         encoder.setFragmentBytes(&layers, length: MemoryLayout<GPULayer>.stride * layers.count, index: 1)
         encoder.setFragmentBytes(&heights, length: MemoryLayout<Float>.stride * heights.count, index: 2)
-        var water = Backdrop.Water(now.surface, time: moment, still: now.still)
         encoder.setFragmentBytes(&water, length: MemoryLayout<Backdrop.Water>.stride, index: 3)
+        encoder.setFragmentTexture(field, index: 0)
         encoder.setFragmentBytes(&flows, length: MemoryLayout<Float>.stride * flows.count, index: 4)
         encoder.setFragmentBytes(&pipes.runs, length: MemoryLayout<PipeRun>.stride * pipes.runs.count, index: 5)
         encoder.setFragmentBytes(&pipes.cells, length: MemoryLayout<SIMD2<Float>>.stride * pipes.cells.count, index: 6)

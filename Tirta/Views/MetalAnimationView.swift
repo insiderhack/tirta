@@ -19,23 +19,33 @@ final class MetalAnimationView<Renderer: SceneRenderer>: NSView {
     let renderer: Renderer?
     private(set) var link: CAMetalDisplayLink?
     private var thread: Thread?
-    private let metalLayer = CAMetalLayer()
+    /// Di dalam lapisan biasa, supaya bisa dibuang selama jendelanya tidak terlihat.
+    private var metalLayer: CAMetalLayer?
+    private let isSolid: Bool
     private let rate: Float
+    /// Lama tidak terlihat sebelum penyangga gambarnya dilepas; buka-tutup sebentar tidak terpengaruh.
+    private static var patience: Double { 60 }
+    private let device = MTLCreateSystemDefaultDevice()
+    /// Penyangga gambarnya sudah dilepas karena jendelanya lama tidak terlihat.
+    private var isResting = false
     var still = false { didSet { if still != oldValue { updatePace() } } }
 
     init(rate: Float = 60, isOpaque: Bool = true) {
         self.rate = rate
-        let device = MTLCreateSystemDefaultDevice()
         renderer = device.flatMap { Renderer(device: $0) }
+        isSolid = isOpaque
         super.init(frame: .zero)
-        metalLayer.device = device
-        metalLayer.pixelFormat = .bgra8Unorm
-        metalLayer.isOpaque = isOpaque
         wantsLayer = true
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    override func makeBackingLayer() -> CALayer { metalLayer }
+    private func makeMetalLayer() -> CAMetalLayer {
+        let metal = CAMetalLayer()
+        (metal.device, metal.pixelFormat, metal.isOpaque) = (device, .bgra8Unorm, isSolid)
+        layer?.addSublayer(metal)
+        metalLayer = metal
+        return metal
+    }
 
     override func layout() {
         super.layout()
@@ -57,10 +67,14 @@ final class MetalAnimationView<Renderer: SceneRenderer>: NSView {
 
     private func updateSurface() {
         let scale = window?.backingScaleFactor ?? 1
-        metalLayer.contentsScale = scale
         let size = bounds.size
-        if size.width > 0, size.height > 0 {
-            metalLayer.drawableSize = CGSize(width: size.width * scale, height: size.height * scale)
+        if let metalLayer {
+            CATransaction.nest()
+            CATransaction.setDisableActions(true)
+            metalLayer.frame = bounds
+            metalLayer.contentsScale = scale
+            CATransaction.commit()
+            if size.width > 0, size.height > 0 { metalLayer.drawableSize = CGSize(width: size.width * scale, height: size.height * scale) }
         }
         let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let place = convert(bounds, to: nil)
@@ -71,10 +85,10 @@ final class MetalAnimationView<Renderer: SceneRenderer>: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         NotificationCenter.default.removeObserver(self)
-        thread?.cancel()
-        link?.invalidate()
-        (thread, link) = (nil, nil)
-        guard let window, let renderer else { return }
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(rest), object: nil)
+        stop()
+        isResting = false
+        guard let window, renderer != nil else { return }
         for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.didBecomeKeyNotification,
                      NSWindow.didResignKeyNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(updatePace), name: name, object: window)
@@ -84,8 +98,14 @@ final class MetalAnimationView<Renderer: SceneRenderer>: NSView {
         for name in [Notification.Name.NSProcessInfoPowerStateDidChange, ProcessInfo.thermalStateDidChangeNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(powerChanged), name: name, object: nil)
         }
-        updateSurface()
         windowResized()
+        start()
+    }
+
+    private func start() {
+        guard let renderer else { return }
+        let metalLayer = metalLayer ?? makeMetalLayer()
+        updateSurface()
         let link = CAMetalDisplayLink(metalLayer: metalLayer)
         link.delegate = renderer
         self.link = link
@@ -103,6 +123,12 @@ final class MetalAnimationView<Renderer: SceneRenderer>: NSView {
         self.thread = thread
     }
 
+    private func stop() {
+        thread?.cancel()
+        link?.invalidate()
+        (thread, link) = (nil, nil)
+    }
+
     /// Kabar ini bisa datang dari thread mana saja.
     @objc private nonisolated func powerChanged() {
         DispatchQueue.main.async { [weak self] in self?.updatePace() }
@@ -110,13 +136,46 @@ final class MetalAnimationView<Renderer: SceneRenderer>: NSView {
 
     /// 60 fps saat dipakai, 30 fps saat di latar, hemat daya, atau kepanasan, dan berhenti total saat tidak terlihat.
     @objc private func updatePace() {
-        guard let window, let link else { return }
+        guard let window else { return }
+        let isHidden = !window.occlusionState.contains(.visible)
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(rest), object: nil)
+        if isResting {
+            guard !isHidden else { return }
+            isResting = false
+            // Memanggil fungsi ini lagi setelah pengatur bingkainya ada.
+            start()
+            return appear()
+        }
+        guard let link else { return }
+        if isHidden { perform(#selector(rest), with: nil, afterDelay: Self.patience) }
         let power = ProcessInfo.processInfo
         let saving = power.isLowPowerModeEnabled || power.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
         // Kanvas yang memang berjalan 30 fps, yaitu jendela mini, turun lagi ke 20 saat perlu berhemat.
         let rate = still ? 5 : min(rate, saving ? (rate <= 30 ? 20 : 30) : window.isKeyWindow ? 60 : 30)
         link.preferredFrameRateRange = CAFrameRateRange(minimum: min(rate, 24), maximum: rate, preferred: rate)
-        link.isPaused = !window.occlusionState.contains(.visible)
+        link.isPaused = isHidden
+    }
+
+    /// Bingkai pertama baru jadi sekitar sepersepuluh detik setelah jendelanya terlihat, jadi munculnya dihaluskan.
+    private func appear() {
+        guard let metalLayer else { return }
+        let fade = CABasicAnimation(keyPath: "opacity")
+        (fade.fromValue, fade.duration, fade.fillMode) = (0, 0.35, .backwards)
+        fade.beginTime = metalLayer.convertTime(CACurrentMediaTime(), from: nil) + 0.12
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        metalLayer.add(fade, forKey: "muncul")
+    }
+
+    /// Penyangga gambar seukuran jendela memakan puluhan MB, lebih banyak lagi di layar Retina, dan baru lepas kalau lapisannya ikut dibuang.
+    @objc private func rest() {
+        guard let window, !window.occlusionState.contains(.visible) else { return }
+        isResting = true
+        stop()
+        CATransaction.nest()
+        CATransaction.setDisableActions(true)
+        metalLayer?.removeFromSuperlayer()
+        metalLayer = nil
+        CATransaction.commit()
     }
 }
 

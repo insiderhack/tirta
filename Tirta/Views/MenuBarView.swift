@@ -56,10 +56,10 @@ struct MenuBarView: View {
         return VStack(spacing: 5) {
             MiniTank(level: level, hot: hot).frame(height: 74)
             HStack(alignment: .top, spacing: 2) {
-                FadingText(text: value, font: Lettering.numeral(27, .heavy), color: Theme.ink, level: level)
-                FadingText(text: unit, font: Lettering.numeral(13, .bold), color: Theme.quietOnFrost)
+                FadingText(text: value, font: Lettering.numeral(27, .heavy), color: Theme.ink, level: level, hasHalo: true)
+                FadingText(text: unit, font: Lettering.numeral(13, .bold), color: Theme.quietOnFrost, hasHalo: true)
             }
-            .fixedSize().frame(height: 24).frostHalo()
+            .fixedSize().frame(height: 24)
             Text(name).font(.system(size: 11.5, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8).frame(height: 14).frostHalo()
         }
         .frame(maxWidth: .infinity)
@@ -145,15 +145,14 @@ struct MenuBarView: View {
             }
             .buttonStyle(GlassButton())
             HStack {
-                Wordmark(height: 9)
-                CreditLink(AppInfo.version, AppInfo.releases, help: say("Lihat semua versi di GitHub", "See all versions on GitHub"), tone: Theme.quietOnFrost.color)
+                Wordmark(height: 9).frostHalo()
+                CreditLink(AppInfo.version, AppInfo.releases, help: say("Lihat semua versi di GitHub", "See all versions on GitHub"), tone: Theme.quietOnFrost.color, hasHalo: true)
                 Spacer()
                 if Updates.shared.newer != nil { UpdateLink() } else {
-                    CreditLink("GitHub @" + AppInfo.account, AppInfo.profile, help: say("Buka profil GitHub", "Open GitHub profile"), tone: Theme.quietOnFrost.color)
+                    CreditLink("GitHub @" + AppInfo.account, AppInfo.profile, help: say("Buka profil GitHub", "Open GitHub profile"), tone: Theme.quietOnFrost.color, hasHalo: true)
                 }
             }
             .font(.system(size: 11)).frame(height: 18)
-            .frostHalo()
         }
     }
 

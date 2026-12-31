@@ -11,10 +11,13 @@ struct FadingText: NSViewRepresentable {
     /// 0...1, atau nil untuk teks tanpa air.
     var level: Double?
     var water = Theme.inkWater
+    /// Bayangan lembut di sekitar angka, untuk di atas kaca buram.
+    var hasHalo = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeNSView(context: Context) -> WaterText { WaterText() }
     func updateNSView(_ view: WaterText, context: Context) {
+        view.hasHalo = hasHalo
         view.show(text, font, color.nsColor, level: level, water: water.nsColor, fades: !reduceMotion)
     }
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: WaterText, context: Context) -> CGSize? { nsView.intrinsicContentSize }
@@ -22,6 +25,7 @@ struct FadingText: NSViewRepresentable {
     final class WaterText: NSView {
         private let dry = NSTextField(labelWithString: ""), wet = NSTextField(labelWithString: "")
         private let water = NSView()
+        var hasHalo = false { didSet { if hasHalo != oldValue { castHalo() } } }
 
         init() {
             super.init(frame: .zero)
@@ -33,6 +37,26 @@ struct FadingText: NSViewRepresentable {
             addSubview(water)
         }
         @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+        override func viewDidChangeEffectiveAppearance() {
+            super.viewDidChangeEffectiveAppearance()
+            castHalo()
+        }
+        override func viewDidChangeBackingProperties() {
+            super.viewDidChangeBackingProperties()
+            castHalo()
+        }
+
+        /// Hasilnya disimpan sebagai gambar jadi, dan baru dihitung lagi saat angkanya berubah.
+        private func castHalo() {
+            guard let layer else { return }
+            layer.shadowOpacity = hasHalo ? Float(FrostHalo.strength) : 0
+            layer.shadowRadius = FrostHalo.radius
+            layer.shadowOffset = .zero
+            effectiveAppearance.performAsCurrentDrawingAppearance { layer.shadowColor = Theme.shade.nsColor.cgColor }
+            layer.shouldRasterize = hasHalo
+            layer.rasterizationScale = window?.backingScaleFactor ?? 2
+        }
 
         /// NSTextField menyisakan 2 titik di kiri dan kanan.
         override var intrinsicContentSize: NSSize {

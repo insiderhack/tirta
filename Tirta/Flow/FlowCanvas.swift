@@ -45,6 +45,7 @@ final class FlowRenderer: NSObject, SceneRenderer {
 
     private let queue: MTLCommandQueue
     private let pipeline: MTLRenderPipelineState
+    private let backdrop: BackdropField
     private var level = SIMD4<Float>()
     private var travel = SIMD4<Float>()
     private var flows = Plumbing.Flows()
@@ -57,6 +58,7 @@ final class FlowRenderer: NSObject, SceneRenderer {
 
     init?(device: MTLDevice) {
         do {
+            backdrop = try BackdropField(device: device)
             let library = try device.makeLibrary(source: FlowShader.source, options: nil)
             let descriptor = MTLRenderPipelineDescriptor()
             descriptor.vertexFunction = library.makeFunction(name: "fullscreen")
@@ -94,6 +96,8 @@ final class FlowRenderer: NSObject, SceneRenderer {
             }
         }
 
+        var water = Backdrop.Water(input.surface, time: moment, still: input.still)
+        guard let field = backdrop.draw(&water, size: input.surface.size, in: commands) else { return }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture
         pass.colorAttachments[0].loadAction = .dontCare
@@ -116,8 +120,8 @@ final class FlowRenderer: NSObject, SceneRenderer {
         encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentBytes(&scene, length: MemoryLayout<Scene>.stride, index: 0)
         encoder.setFragmentBytes(&values, length: MemoryLayout<Float>.stride * values.count, index: 1)
-        var water = Backdrop.Water(input.surface, time: moment, still: input.still)
         encoder.setFragmentBytes(&water, length: MemoryLayout<Backdrop.Water>.stride, index: 2)
+        encoder.setFragmentTexture(field, index: 0)
         var loads = threads.isEmpty ? [0] : threads
         encoder.setFragmentBytes(&loads, length: MemoryLayout<Float>.stride * loads.count, index: 3)
         encoder.setFragmentBytes(&picture.runs, length: MemoryLayout<PipeRun>.stride * picture.runs.count, index: 4)

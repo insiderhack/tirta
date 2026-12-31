@@ -87,12 +87,16 @@ struct CreditLink: View {
     var url: URL
     var help: String
     var tone: Color
+    /// Untuk di atas kaca buram. Dipasang di tulisannya, karena tautan memakai tampilan AppKit yang tidak bisa dijadikan gambar.
+    var hasHalo: Bool
     @State private var hovered = false
 
-    init(_ title: String, _ url: URL, help: String, tone: Color = Theme.quiet.color) { (self.title, self.url, self.help, self.tone) = (title, url, help, tone) }
+    init(_ title: String, _ url: URL, help: String, tone: Color = Theme.quiet.color, hasHalo: Bool = false) {
+        (self.title, self.url, self.help, self.tone, self.hasHalo) = (title, url, help, tone, hasHalo)
+    }
 
     var body: some View {
-        Link(destination: url) { Text(title).underline(hovered) }
+        Link(destination: url) { if hasHalo { Text(title).underline(hovered).frostHalo() } else { Text(title).underline(hovered) } }
             .foregroundStyle(hovered ? Theme.ink.color : tone)
             .onHover { hovered = $0 }
             .help(help)

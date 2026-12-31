@@ -2,7 +2,19 @@ import SwiftUI
 
 extension View {
     /// Bayangan lembut sewarna kaca di sekitar tulisan, supaya tetap terbaca di atas wallpaper apa pun.
-    func frostHalo() -> some View { shadow(color: Theme.shade.color.opacity(0.75), radius: 2.5) }
+    ///
+    /// Digambar sekali menjadi satu gambar jadi. Tanpa itu macOS menghitung ulang kaburnya setiap kali air di dekatnya bergerak.
+    /// Tidak bisa memuat tampilan AppKit; `FadingText` punya bayangannya sendiri lewat `hasHalo`.
+    func frostHalo() -> some View {
+        padding(FrostHalo.room).shadow(color: Theme.shade.color.opacity(FrostHalo.strength), radius: FrostHalo.radius)
+            .drawingGroup().padding(-FrostHalo.room)
+    }
+}
+
+enum FrostHalo {
+    static let radius: CGFloat = 2.5, strength = 0.75
+    /// Tempat untuk bayangan di luar tulisannya.
+    static let room: CGFloat = 8
 }
 
 /// Kaca buram untuk panel menu bar: isi layar di belakangnya tampak kabur, diberi rona air dan butiran halus.

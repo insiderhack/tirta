@@ -69,7 +69,7 @@ enum TankShader {
         return mix(flows[t * SAMPLES + i], flows[t * SAMPLES + i + 1], x - i);
     }
     // Papan angka dari kaca, digantung di pipa pemasok dengan dua braket.
-    float3 plates(float3 color, float3 back, constant Scene &s, float2 p, constant Water &water) {
+    float3 plates(float3 color, float3 back, constant Scene &s, float2 p, constant Water &water, texture2d<float> field) {
         for (int t = 0; t < 9; t++) {
             // Papan tanpa tangki: suhu dan kipas di kanan CPU, baterai dan daya di kanan memori.
             bool extra = t > 4, power = t > 6;
@@ -89,7 +89,7 @@ enum TankShader {
             if (d > 9) continue;
             float2 n = boxNormal(at, half_, 14);
             if (d > 1.5) { color = mix(color, glassShadow(color, d, n), solid); continue; }
-            float3 body = clearGlass(p, back, d, n, 11, s.glass.rgb, water);
+            float3 body = clearGlass(p, back, d, n, 11, s.glass.rgb, water, field);
             if (t == 6) {
                 // Baling-baling redup di belakang angkanya, berputar sesuai kecepatan kipas.
                 float2 q = at - float2(half_.x - 22, 2);
@@ -109,10 +109,10 @@ enum TankShader {
                           constant Layer *layers [[buffer(1)]], constant float *heights [[buffer(2)]],
                           constant Water &water [[buffer(3)]], constant float *flows [[buffer(4)]],
                           constant Run *runs [[buffer(5)]], constant float2 *cells [[buffer(6)]],
-                          constant Map &map [[buffer(7)]]) {
+                          constant Map &map [[buffer(7)]], texture2d<float> field [[texture(0)]]) {
         float2 p = at.xy / s.view.x;
         float time = s.view.y;
-        float3 back = backdrop(p, water), color = back;
+        float3 back = backdrop(p, water, field), color = back;
         float4 r0 = s.tanks[0].rect;
         float roof = r0.y, base = r0.y + r0.w;
 
@@ -126,10 +126,10 @@ enum TankShader {
         // Pipa bawah; y = 0 di dasar kanvas ini, sama dengan di kanvas panel.
         if (HAS_DRAINS && p.y > base - 1) color = network(color, runs, cells, map, p - float2(0, s.view.w), s.glass.rgb, s.grid.rgb, s.liquid.rgb, s.second.rgb, water.place.z);
 
-        if (HAS_SUPPLY && p.y < SUPPLY) color = plates(color, back, s, p, water);
+        if (HAS_SUPPLY && p.y < SUPPLY) color = plates(color, back, s, p, water, field);
 
-        // Pipa pemasok di atas.
-        if (HAS_SUPPLY && p.y < roof + 9) {
+        // Pipa pemasok di atas. Chip-nya paling tinggi 18 titik di atas garis pipa.
+        if (HAS_SUPPLY && p.y < roof + 9 && p.y > SUPPLY - 24) {
             float line = SUPPLY;
             float last = s.tanks[3].rect.x + s.tanks[3].rect.z / 2;
             float trunk = box(p - float2((PORT + last) / 2, line), float2((last - PORT) / 2 + PIPE, PIPE), PIPE);
@@ -189,21 +189,26 @@ enum TankShader {
         for (int t = 0; t < 5; t++) {
             float4 r = s.tanks[t].rect;
             float2 center = p - r.xy - r.zw / 2;
+            if (any(abs(center) > r.zw / 2 + 9)) continue;
             float d = box(center, r.zw / 2, CORNER);
             if (d > 9) continue;
             float2 n = boxNormal(center, r.zw / 2, CORNER);
             if (d > 1.5) { color = glassShadow(color, d, n); continue; }
             int first = int(s.tanks[t].info.x), count = int(s.tanks[t].info.y);
             float2 q = float2(p.x - r.x, r.y + r.w - p.y);
-            float3 body = clearGlass(p, back, d, n, 12, s.glass.rgb, water);
+            float3 body = clearGlass(p, back, d, n, 12, s.glass.rgb, water, field);
             float quarter = q.y / r.w * 4, line = abs(quarter - round(quarter)) * r.w / 4;
             if (round(quarter) > 0 && round(quarter) < 4) body = mix(body, s.grid.rgb, smoothstep(0.9, 0.3, line) * 0.8);
 
             float top = count > 0 ? layers[first + count - 1].value.x * r.w : 0;
-            float sway = wave(heights + t * COLUMNS, q.x / r.z);
-            sway += min(top * 0.1, 0.9) * sin(q.x * 0.05 + time * 1.3 + t * 2.0);
-            // Air merayap naik sedikit di dinding kaca.
-            sway += min(top * 0.2, 2.6) * exp(-max(min(q.x, r.z - q.x), 0.0) / 3.5);
+            float sway = 0;
+            // Jauh di atas air tidak ada yang bergelombang, kecuali di sekitar pancurannya.
+            if (q.y < top + 70 || abs(q.x - r.z / 2) < 28) {
+                sway = wave(heights + t * COLUMNS, q.x / r.z);
+                sway += min(top * 0.1, 0.9) * sin(q.x * 0.05 + time * 1.3 + t * 2.0);
+                // Air merayap naik sedikit di dinding kaca.
+                sway += min(top * 0.2, 2.6) * exp(-max(min(q.x, r.z - q.x), 0.0) / 3.5);
+            }
             // Ruang dibengkokkan mengikuti gelombang; rata-ratanya nol sehingga level tetap akurat.
             float y = q.y - sway * exp(-max(top - q.y, 0.0) / 55);
             float3 crown = count > 0 ? layers[first + count - 1].color.rgb : s.liquid.rgb;
