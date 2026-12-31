@@ -23,7 +23,7 @@ Lima yang paling berpengaruh:
 
 Kabar baiknya, semua perbaikan di tahap pertama kecil, dan sudah dikerjakan di 0.3.5 beta. Urutannya ada di [Rencana perbaikan](4-rencana.md).
 
-**Keadaan sekarang.** Per 1 Januari 2027, 27 dari 31 temuan sudah beres. Tiga menunggu pemeriksaan (P1, P2, K6), dan satu menunggu passkey di akun GitHub (K5).
+**Keadaan sekarang.** Per 1 Januari 2027, 28 dari 31 temuan sudah beres. Dua menunggu pemeriksaan (P1, K6), dan satu menunggu passkey di akun GitHub (K5).
 
 ## Isi
 

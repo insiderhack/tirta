@@ -8,10 +8,10 @@ Urutannya menurut manfaat dibanding usahanya. Tandai kotaknya setelah selesai.
 
 Semuanya kecil, dan tidak ada yang mengubah tampilan sehari-hari.
 
-Dikerjakan 31 Desember 2026 dan diterbitkan sebagai 0.3.5 beta. Dua butir belum dicentang karena syaratnya belum teruji seluruhnya:
+Dikerjakan 31 Desember 2026 dan diterbitkan sebagai 0.3.5 beta. Satu butir belum dicentang karena syaratnya belum teruji seluruhnya, dan satu lagi baru selesai di 0.5.1:
 
 - **K6** sudah menyala dan sensornya terbaca di Mac Intel, tetapi belum dicoba di Apple Silicon.
-- **P2** sudah setara saat jendelanya tertutup jendela lain: 1,89%, dibanding 1,83% tanpa jendela (versi uji yang belum dioptimalkan). Dengan layar mati, 0.5.0 memakai sekitar 0,9% (rata-rata lima jam dari catatannya sendiri, dikenali dari GPU yang 0%), turun dari 1,4-1,6%. Tanpa jendela sekitar 0,6% (diukur 80 detik). Setelah ditelusuri, jendela mini yang tidak terlihat ternyata tidak lagi menambah biaya: 0,63% dengan maupun tanpa jendela itu. Sisanya pembacaan sensor yang memang selalu berjalan. Karena itu, mulai 0.5.1, selama layarnya mati sensor dibaca tiap 5 detik dan menu bar tidak diganti. Di salinan uji yang menganggap layarnya mati, CPU-nya turun dari 0,69% menjadi 0,40%. Butir ini dicentang setelah angkanya terbukti dengan layar yang benar-benar mati.
+- **P2** sudah setara saat jendelanya tertutup jendela lain: 1,89%, dibanding 1,83% tanpa jendela (versi uji yang belum dioptimalkan). Dengan layar mati, 0.5.0 memakai sekitar 0,9% (rata-rata lima jam dari catatannya sendiri, dikenali dari GPU yang 0%), turun dari 1,4-1,6%. Tanpa jendela sekitar 0,6% (diukur 80 detik). Setelah ditelusuri, jendela mini yang tidak terlihat ternyata tidak lagi menambah biaya: 0,63% dengan maupun tanpa jendela itu. Sisanya pembacaan sensor yang memang selalu berjalan. Karena itu, mulai 0.5.1, selama layarnya mati sensor dibaca tiap 5 detik dan menu bar tidak diganti. Di salinan uji yang menganggap layarnya mati, CPU-nya turun dari 0,69% menjadi 0,40%. Dengan layar yang benar-benar mati selama dua jam pada 1 Januari 2027, 0.5.1 memakai 0,46%, dibanding 0,84% untuk 0.5.0 di malam yang sama. Angkanya di bawah keadaan tanpa jendela, jadi syaratnya terpenuhi.
 
 - [x] **[K1](2-keamanan.md#k1)** Catatan tahan terhadap jam yang berubah. *Selesai kalau* setelah jamnya mundur 7 jam, catatan berikutnya muncul dalam 20 detik, dan jam yang sempat maju 40 hari tidak menghapus apa pun.
 - [x] **[K2](2-keamanan.md#k2)** File yang rusak disisihkan. *Selesai kalau* Tirta tetap terbuka dengan file yang sengaja dirusak.
@@ -19,7 +19,7 @@ Dikerjakan 31 Desember 2026 dan diterbitkan sebagai 0.3.5 beta. Dua butir belum 
 - [x] **[K8](2-keamanan.md#k8)** Jawaban macOS yang kosong atau aneh dilewati.
 - [x] **[K4](2-keamanan.md#k4)** Daftar bahasa tidak ikut terkirim. *Selesai kalau* server uji hanya melihat nilai yang tetap.
 - [ ] **[K6](2-keamanan.md#k6)** Hardened runtime menyala. *Selesai kalau* `codesign -dv` menunjukkan `runtime`, dan sensornya tetap terbaca di Mac Intel maupun Apple Silicon.
-- [ ] **[P2](1-performa.md#p2)** Jendela mini istirahat saat tidak terlihat. *Selesai kalau* dengan layar mati, CPU Tirta sama dengan keadaan tanpa jendela.
+- [x] **[P2](1-performa.md#p2)** Jendela mini istirahat saat tidak terlihat. *Selesai kalau* dengan layar mati, CPU Tirta sama dengan keadaan tanpa jendela.
 - [x] **[U2](3-ui-ux.md#u2)** Esc membatalkan dialog dalam bahasa Indonesia.
 - [x] **[U3](3-ui-ux.md#u3)** Judul halaman 24 jam menyebut waktunya.
 - [x] **[U4](3-ui-ux.md#u4)** Garis pemisah di samping lapisan yang disorot.
