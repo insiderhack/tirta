@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Observation
 
 /// Membaca semua sensor di luar main thread supaya UI tetap mulus.
@@ -208,6 +208,14 @@ final class SystemMonitor {
     @ObservationIgnored private var hold = VerdictHold()
     @ObservationIgnored private var advisor = Advisor()
     @ObservationIgnored private var noted = 0.0
+    /// Semua layar mati, jadi tidak ada yang melihat dashboard, jendela mini, maupun menu bar.
+    @ObservationIgnored private var isDark = false
+    /// Jeda pembacaan selama layarnya mati. Setiap catatan riwayat tetap mewakili 10 detik.
+    private static let darkPace = 5.0
+    /// Bagian pembacaan yang belum masuk grafik, karena jedanya tidak selalu kelipatan `interval`.
+    @ObservationIgnored private var owed = 0.0
+    /// Rekaman mencatat puncaknya, jadi selama merekam jedanya tidak pernah berubah.
+    private var pace: Double { isDark && Sessions.shared.began == nil ? max(interval, Self.darkPace) : interval }
     @ObservationIgnored private var loop: Task<Void, Never>?
 
     func showDetail(_ app: AppUsage) {
@@ -278,6 +286,9 @@ final class SystemMonitor {
     init() {
         updateMini()
         restart()
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.wake() }
+        }
         _ = AppActivity.shared
         WeekLog.shared.start()
         // Supaya kenaikan memori yang dimulai sebelum Tirta dibuka ulang tetap terlihat.
@@ -353,13 +364,27 @@ final class SystemMonitor {
         }
     }
 
+    /// Layarnya menyala lagi: semuanya langsung diperbarui, tanpa menunggu jeda yang panjang selesai.
+    private func wake() {
+        guard isDark else { return }
+        isDark = false
+        updateMenuBar()
+        // Kabar bahwa jendelanya sempat tidak terlihat belum tentu datang, jadi judul dan daftarnya disegarkan di sini juga.
+        if !visible.isEmpty {
+            hold.reset()
+            publish()
+            refreshApps()
+        }
+        restart()
+    }
+
     private func restart() {
         loop?.cancel()
         loop = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
                 await self.tick()
-                let pause = Duration.seconds(self.interval)
+                let pause = Duration.seconds(self.pace)
                 // Toleransi memberi macOS ruang menggabungkan wakeup (hemat energi).
                 try? await Task.sleep(for: pause, tolerance: pause / 10)
             }
@@ -367,10 +392,13 @@ final class SystemMonitor {
     }
 
     private func tick() async {
-        // Saat jendela tertutup, daftar aplikasi cukup dibaca sekali per catatan riwayat.
+        let pace = pace
+        isDark = CGDisplayIsAsleep(CGMainDisplayID()) != 0
+        let isWatched = !visible.isEmpty && !isDark
+        // Saat tidak ada yang melihat, daftar aplikasi cukup dibaca sekali per catatan riwayat.
         let keeps = Preferences.shared.keepsHistory, isWatching = keeps || Preferences.shared.keepsWeek || Preferences.shared.notifiesBusy || Sessions.shared.began != nil
-        let closing = isWatching && recorder.isDue(interval: interval)
-        let snapshot = await sampler.sample(includeProcesses: !visible.isEmpty || closing)
+        let closing = isWatching && recorder.isDue(interval: pace)
+        let snapshot = await sampler.sample(includeProcesses: isWatched || closing)
         guard !Task.isCancelled else { return }
         Sessions.shared.add(snapshot)
         if isWatching, let (moment, apps) = recorder.add(snapshot, .now, closing: closing) {
@@ -383,16 +411,19 @@ final class SystemMonitor {
             WeekLog.shared.add(moment, apps: apps)
             if keeps { await HistoryStore.shared.add(moment, apps: apps) }
         }
-        buffer.append(snapshot)
+        // Setelah jeda yang panjang, nilainya mengisi semua tempat yang diwakilinya, supaya sumbu waktu grafiknya tetap benar.
+        owed += pace / interval
+        for _ in 0..<max(Int(owed), 1) { buffer.append(snapshot) }
+        owed = max(owed - Double(Int(owed)), 0)
         if !Preferences.shared.keepsHistory { buffer.rise = nil }
         Alerts.shared.check(snapshot, buffer.list.apps)
-        updateMenuBar()
+        if !isDark { updateMenuBar() }
         if reportsHeat != (snapshot.thermal.celsius != nil) { reportsHeat.toggle() }
         if reportsGPU != (snapshot.gpu != nil) { reportsGPU.toggle() }
         if reportsPower != (snapshot.power.watts != nil) { reportsPower.toggle() }
         if !hasRead { hasRead = true }
         if MiniPanel.shared.isSeen { updateMini() }
-        if !visible.isEmpty { publish() }
+        if isWatched { publish() }
     }
 
     private func advise(_ moment: Moment, _ apps: [AppUsage], _ total: UInt64) {
