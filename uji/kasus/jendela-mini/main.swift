@@ -42,6 +42,8 @@ while t < 20, abs(w.levels[0] - 0.78) > 0.02 || abs(w.levels[2] - 0.81) > 0.02 {
 cek("mengejar angka", t < 8, String(format: "%.1f dtk", t))
 for e: Float in [0, 1] { var x = MiniWater(p, Array(repeating: .init(level: e, hot: e), count: 3), traffic: SIMD2(0.7, 0.7)); for _ in 0..<600 { x.advance(1 / 30, Array(repeating: .init(level: e, hot: e), count: 3), traffic: SIMD2(0.7, 0.7)) }; cek("ekstrem \(e)", x.levels.allSatisfy { abs($0 - e) < 0.03 }, "\(x.levels)"); var s = Sketch(); MiniArt.draw(&s, p, x, .init(p, .init(Theme.Tone()), isHot: true), .init(Theme.Tone()), isHot: true, time: 1); cek("gambar sah", s.vertices.allSatisfy { $0.at.x.isFinite && $0.at.y.isFinite }, "\(s.vertices.count) titik") }
 let st = MiniArt.Stage(p, .init(Theme.Tone()), isHot: true); var s = Sketch(); let c0 = clock(); for k in 0..<300 { s.clear(); w.advance(1 / 30, [.init(level: 0.78), .init(level: 0.46), .init(level: 0.81)], traffic: .zero); MiniArt.draw(&s, p, w, st, .init(Theme.Tone()), isHot: true, time: Float(k) / 30) }
+let v = Sketch.Vertex(at: SIMD2(1.5, -2), color: SIMD4(1, 2, 3, 4))
+withUnsafeBytes(of: v) { b in cek("susunan titik sama dengan kode Metal: letak, lalu warna, 16 byte", MemoryLayout<Sketch.Vertex>.stride == 16 && b.load(as: SIMD2<Float>.self) == SIMD2(1.5, -2) && b.load(fromByteOffset: 8, as: SIMD4<UInt8>.self) == SIMD4(1, 2, 3, 4)) }
 print("gambar", s.vertices.count, "titik,", Double(clock() - c0) / 1e6 / 300 * 1000, "ms")
 // Bacaan & teks
 Preferences.shared.language = .indonesian

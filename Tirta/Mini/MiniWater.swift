@@ -25,7 +25,7 @@ struct MiniWater {
         }
         mutating func pour(_ water: SIMD2<Float>) { cells[0] += water }
 
-        func at(_ position: Float) -> SIMD2<Float> {
+        @inline(__always) func at(_ position: Float) -> SIMD2<Float> {
             let place = min(max(position, 0), Float(last)), index = Int(place)
             return cells[index] + (cells[min(index + 1, last)] - cells[index]) * (place - Float(index))
         }

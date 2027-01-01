@@ -31,8 +31,12 @@ enum MiniArt {
     /// Bagian yang diam: cukup dihitung sekali untuk setiap susunan, lalu disalin ke setiap gambar.
     struct Stage {
         fileprivate var back = Sketch(), front = Sketch()
+        /// Faktor lebar pipa di setiap titiknya, untuk `filled`.
+        fileprivate let supply: [[Float]], drain: [[Float]]
 
         init(_ plan: MiniPlan, _ look: Look, isHot: Bool) {
+            func narrowing(_ pipe: MiniPlan.Pipe) -> [Float] { pipe.xs.indices.map { pow(6 / max(pipe.bottom[$0] - pipe.top[$0], 0.1), 0.35) } }
+            (supply, drain) = (plan.supply.map(narrowing), plan.drain.map(narrowing))
             for index in plan.supply.indices { shell(&back, plan, index, look) }
             for tank in plan.tanks { back.shape(outline(tank), look.inside) }
             walls(&front, plan, look)
@@ -44,8 +48,8 @@ enum MiniArt {
     static func draw(_ sketch: inout Sketch, _ plan: MiniPlan, _ water: MiniWater, _ stage: Stage, _ look: Look, isHot: Bool, time: Float) {
         sketch.add(stage.back)
         for index in plan.supply.indices {
-            stream(&sketch, plan, water, index, true, look, time)
-            stream(&sketch, plan, water, index, false, look, time)
+            stream(&sketch, plan, water, index, true, stage.supply[index], look, time)
+            stream(&sketch, plan, water, index, false, stage.drain[index], look, time)
         }
         for index in plan.tanks.indices { tank(&sketch, plan, water, index, look, time) }
         sketch.add(stage.front)
@@ -78,15 +82,29 @@ enum MiniArt {
     }
 
     /// Bagian pipa yang terisi. Pipa yang lebih lebar terisi lebih rendah untuk aliran yang sama.
-    private static func filled(_ flow: Float, _ height: Float) -> Float {
-        simd_smoothstep(0, 0.02, flow) * min(max((0.26 + 0.72 * pow(flow, 0.8)) * pow(6 / max(height, 0.1), 0.35), 0), 0.94) * height
+    private static func filled(_ flow: Float, _ height: Float, _ narrow: Float, _ power: inout Power) -> Float {
+        simd_smoothstep(0, 0.02, flow) * min(max((0.26 + 0.72 * power.of(flow)) * narrow, 0), 0.94) * height
+    }
+    /// Pangkat yang mengingat hasil terakhirnya. Aliran di titik yang bersebelahan sering sama persis, dan `pow` termasuk mahal.
+    private struct Power {
+        let exponent: Float
+        private var base = Float.nan, result = Float.nan
+        init(_ exponent: Float) { self.exponent = exponent }
+        @inline(__always) mutating func of(_ value: Float) -> Float {
+            if value != base { (base, result) = (value, pow(value, exponent)) }
+            return result
+        }
     }
     /// Seberapa jingga airnya. Peralihannya pendek: warnanya berganti lewat batas yang ikut hanyut, bukan memudar jadi kelabu.
     private static func warmth(_ flow: SIMD2<Float>) -> Float { flow.x > 0 ? simd_smoothstep(0.4, 0.6, flow.y / flow.x) : 0 }
-    private static func jet(_ flow: Float) -> Float { simd_smoothstep(0, 0.02, flow) * (MiniPlan.mouth - 1) * min(1, 0.2 + 0.75 * pow(flow, 0.7)) }
+    private static func jet(_ flow: Float) -> Float {
+        var power = Power(0.7)
+        return jet(flow, &power)
+    }
+    private static func jet(_ flow: Float, _ power: inout Power) -> Float { simd_smoothstep(0, 0.02, flow) * (MiniPlan.mouth - 1) * min(1, 0.2 + 0.75 * power.of(flow)) }
 
     /// Air mengendap di dasar pipa, melandai ke hilir, lalu menyempit saat jatuh.
-    private static func stream(_ sketch: inout Sketch, _ plan: MiniPlan, _ water: MiniWater, _ index: Int, _ isSupply: Bool, _ look: Look, _ time: Float) {
+    private static func stream(_ sketch: inout Sketch, _ plan: MiniPlan, _ water: MiniWater, _ index: Int, _ isSupply: Bool, _ narrow: [Float], _ look: Look, _ time: Float) {
         let pipe = isSupply ? plan.supply[index] : plan.drain[index], belt = isSupply ? water.supply[index] : water.drain[index]
         let start = pipe.xs[0], lag = isSupply ? water.fraction : water.drainFraction(index), forward: Float = isSupply ? 1 : -1
         // Sel pertama pipa lebar baru penuh setelah beberapa langkah, jadi yang digambar mulai dari sel yang sudah penuh.
@@ -95,31 +113,36 @@ enum MiniArt {
             func at(_ x: Float) -> SIMD2<Float> { belt.at((isSupply ? x - start : pipe.center - x) / MiniWater.cell - lag + ahead) }
             return (at(x - 2) + 2 * at(x) + at(x + 2)) / 4
         }
-        var surface: [Point] = [], middle: [Point] = [], bed: [Point] = [], heat: [Float] = []
+        var surface: [Point] = [], middle: [Point] = [], bed: [Point] = [], tones: [Tones] = []
         let count = pipe.xs.count
         surface.reserveCapacity(count)
         middle.reserveCapacity(count)
         bed.reserveCapacity(count)
-        heat.reserveCapacity(count)
+        tones.reserveCapacity(count)
+        // Kadar jingganya hampir selalu sama di sepanjang pipa, jadi warnanya hanya dihitung lagi kalau berubah.
+        var heat: Float = 0, tone = Tones(0, look)
+        var power = Power(0.8)
         for (at, x) in pipe.xs.enumerated() {
             let part = flow(x), total = isSupply ? part.x : part.x + part.y, floor = pipe.bottom[at], roof = pipe.top[at]
-            let depth = filled(total, floor - roof), phase = forward * time
+            let depth = filled(total, floor - roof, narrow[at], &power), phase = forward * time
             let seed = Float(index) * 2.1 + (isSupply ? 0 : 1)
             // Alun panjang yang pelan dan riak pendek yang lebih cepat. Air dangkal tidak bisa beralun tinggi.
             let wave = min(depth / 3.5, 1) * (0.5 * sin(x * 0.17 - phase * 5 + seed) + 0.26 * sin(x * 0.39 - phase * 13 + seed * 1.7) + 0.12 * sin(x * 0.8 - phase * 21))
             surface.append(Point(x, min(max(floor - depth - wave, roof), floor)))
             middle.append(Point(x, min(max(floor - (total > 0 ? depth * part.x / total : 0) - wave, roof), floor)))
             bed.append(Point(x, floor))
-            heat.append(isSupply ? warmth(part) : 0)
+            let warm = isSupply ? warmth(part) : 0
+            if warm != heat { (heat, tone) = (warm, Tones(warm, look)) }
+            tones.append(tone)
         }
         if isSupply {
-            sketch.band(surface, bed, { look.water + (look.hot - look.water) * heat[$0] }, fadingTo: { deep(look.water + (look.hot - look.water) * heat[$0], look) })
+            sketch.band(count, { surface[$0] }, { bed[$0] }, { tones[$0].water }, fadingTo: { tones[$0].deep })
         } else {
             // Unggahan mengapung di atas air yang lain.
             sketch.band(surface, middle, look.second)
-            sketch.band(middle, bed, { _ in look.water }, fadingTo: { _ in deep(look.water, look) })
+            sketch.band(count, { middle[$0] }, { bed[$0] }, { tones[$0].water }, fadingTo: { tones[$0].deep })
         }
-        gleam(&sketch, surface, pipe.top, look, heat: heat)
+        gleam(&sketch, surface, pipe.top, look, { tones[$0] })
 
         // Urat cahaya yang terbawa arus menunjukkan arah alirnya. Yang dekat permukaan lebih cepat daripada yang bergesekan dengan dasar.
         let length = pipe.center - start, spacing: Float = 15, strands = Int(length / spacing) + 1
@@ -146,7 +169,7 @@ enum MiniArt {
 
         let last = pipe.xs.count - 1, end = mouth(plan, index, isSupply), left = pipe.end - MiniPlan.mouth
         if isSupply {
-            let half = jet(water.falling[index]) * 0.45, tone = look.water + (look.hot - look.water) * (heat[last]), y = pipe.bottom[last]
+            let half = jet(water.falling[index]) * 0.45, tone = look.water + (look.hot - look.water) * heat, y = pipe.bottom[last]
             guard half > 0 else { return }
             sketch.band([Point(left, y - 0.2), Point(pipe.end, y - 0.2)], [Point(pipe.center - half, y + 3), Point(pipe.center + half, y + 3)], tone)
             sketch.box(pipe.center - half, y + 3, half * 2, end - y - 2.5, tone)
@@ -164,15 +187,24 @@ enum MiniArt {
         return Paint(paint.x * shade, paint.y * shade, paint.z * shade, paint.w)
     }
 
-    /// Garis cahaya di permukaan. Pendar neonnya hanya di mode gelap.
-    private static func gleam(_ sketch: inout Sketch, _ surface: [Point], _ roof: [Float], _ look: Look, heat: [Float], glow: Float = 2.6) {
-        if look.dark {
-            let above = surface.indices.map { Point(surface[$0].x, max(surface[$0].y - glow, roof[$0])) }
-            sketch.band(surface, above, { fade(look.water + (look.hot - look.water) * heat[$0], 0.5) }, fadingTo: { fade(look.water + (look.hot - look.water) * heat[$0], 0) })
+    /// Semua warna air pada satu kadar jingga: permukaan, dasar, pendar, dan garis cahayanya.
+    private struct Tones {
+        let water, deep, glow, clear, lit: Sketch.Ink
+
+        init(_ heat: Float, _ look: Look) {
+            let paint = look.water + (look.hot - look.water) * heat
+            (water, deep) = (Sketch.ink(paint), Sketch.ink(MiniArt.deep(paint, look)))
+            (glow, clear) = (Sketch.ink(fade(paint, 0.5)), Sketch.ink(fade(paint, 0)))
+            lit = Sketch.ink(look.lit + (look.hotLit - look.lit) * heat)
         }
-        let upper = surface.indices.map { Point(surface[$0].x, max(surface[$0].y - 0.45, roof[$0])) }
-        let lower = surface.map { Point($0.x, $0.y + 0.45) }
-        sketch.band(upper, lower, { look.lit + (look.hotLit - look.lit) * heat[$0] })
+    }
+
+    /// Garis cahaya di permukaan. Pendar neonnya hanya di mode gelap.
+    @inline(__always) private static func gleam(_ sketch: inout Sketch, _ surface: [Point], _ roof: [Float], _ look: Look, _ tones: (Int) -> Tones, glow: Float = 2.6) {
+        if look.dark {
+            sketch.band(surface.count, { surface[$0] }, { Point(surface[$0].x, max(surface[$0].y - glow, roof[$0])) }, { tones($0).glow }, fadingTo: { tones($0).clear })
+        }
+        sketch.band(surface.count, { Point(surface[$0].x, max(surface[$0].y - 0.45, roof[$0])) }, { Point(surface[$0].x, surface[$0].y + 0.45) }, { tones($0).lit })
     }
 
     // MARK: Tangki
@@ -203,10 +235,10 @@ enum MiniArt {
         let width = jet(falling) * 0.9, drop = still - top
         if drop > 0 {
             let start: Float = 55, pull: Float = 220, beats: Float = 9
-            var l: [Point] = [], r: [Point] = [], paints: [Paint] = []
+            var l: [Point] = [], r: [Point] = [], inks: [Sketch.Ink] = [], power = Power(0.7)
             for step in 0...Int(drop.rounded(.up)) {
                 let y = min(Float(step), drop), speed = (start * start + 2 * pull * y).squareRoot(), ago = (speed - start) / pull
-                let parcel = water.fell(index, ago), flow = parcel.x, neck = jet(flow) * 0.45 * pow(start / speed, 0.35)
+                let parcel = water.fell(index, ago), flow = parcel.x, neck = jet(flow, &power) * 0.45 * pow(start / speed, 0.35)
                 let whole = 7 + flow * 90 + max(flow - 0.2, 0) * 500, choke = simd_smoothstep(whole * 0.3, whole, y)
                 let beat = ((time - ago) * beats + seed * 0.37 + 9).truncatingRemainder(dividingBy: 1), along = (beat - 0.5) / beats * speed / 1.35
                 let bead = 0.95 + neck * 0.6, round = max(bead * bead - along * along, 0).squareRoot()
@@ -214,9 +246,9 @@ enum MiniArt {
                 let half = pinched + (round - pinched) * simd_smoothstep(0.45, 1, choke)
                 l.append(Point(center - half, top + y))
                 r.append(Point(center + half, top + y))
-                paints.append(tone(parcel))
+                inks.append(Sketch.ink(tone(parcel)))
             }
-            sketch.band(l, r, { paints[$0] })
+            sketch.band(l.count, { l[$0] }, { r[$0] }, { inks[$0] })
         }
 
         func layer(_ y: Float, _ phase: Float, _ strength: Float) -> [Point] {
@@ -226,7 +258,8 @@ enum MiniArt {
         if hasHeat { sketch.band(surface, bed, look.hot) }
         let calm = hasHeat ? layer(still + tall * level * share, 1.2, 0.45) : surface
         sketch.band(calm, bed, look.water)
-        gleam(&sketch, surface, xs.map { top + corner($0) }, look, heat: Array(repeating: simd_smoothstep(0, 0.08, share), count: xs.count), glow: 3.6)
+        let shine = Tones(simd_smoothstep(0, 0.08, share), look)
+        gleam(&sketch, surface, xs.map { top + corner($0) }, look, { _ in shine }, glow: 3.6)
         guard isBig else { return }
         func inside(_ x: Float) -> Float { min(max(x, left + 2.5), right - 2.5) }
 

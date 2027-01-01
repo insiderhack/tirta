@@ -44,6 +44,17 @@ Hampir 80% kerjanya berulang di setiap gambar, 30 kali per detik ([MiniCanvas.sw
 
 **Saran.** Biarkan laju gambar mengikuti airnya: 30 per detik saat arus deras atau angkanya berubah, 20 atau 15 saat tenang. Perkiraan hematnya seperempat pada 20 gambar per detik, dan hampir 40% pada 15. Ini hitungan dari tabel di atas, belum diukur. Kehalusan airnya harus dinilai dengan mata sebelum dipakai.
 
+**Lanjutan, 1 Januari 2027.** Laju gambarnya tetap, tetapi menyusun titiknya diringankan: setiap bentuk ditulis sekaligus, bukan satu titik demi satu titik. Gambarnya sama persis; semua titik di 44.800 gambar contoh dicocokkan dengan kode lama, di kedua arsitektur. Diukur di MacBook Air M4, hanya jendela mininya, empat kali bergantian:
+
+| | Sebelum | Sesudah |
+| --- | --- | --- |
+| Instruksi untuk menyusun satu gambar, Apple Silicon | 925 ribu | 433 ribu |
+| Instruksi untuk menyusun satu gambar, kode Intel | 1,77 juta | 0,86 juta |
+
+- Daya prosesnya turun sekitar 10%, tetapi waktu CPU-nya hampir tidak berubah (0-3%, sebesar selisih antarpengukuran). Sisanya kerja Metal dan macOS untuk menampilkan setiap gambar.
+- Kode Intel dihitung lewat Rosetta. Pengaruhnya pada CPU di Mac Intel sungguhan belum diukur.
+- **Metal 4 sudah dicoba dan tidak dipakai:** instruksinya naik 14-15%, dayanya 5-8%, dan memorinya 5 MB, tanpa menurunkan CPU.
+
 ### <a id="p2"></a>P2. Jendela mini tetap bekerja saat tidak ada yang melihat
 
 Tingkat: **sedang**. Ukuran perbaikan: kecil.
