@@ -70,32 +70,49 @@ struct DiskSampler {
 struct NetworkSampler {
     private var counter = RateCounter()
 
-    /// Hanya menghitung interface fisik (en0, en1, ...) agar trafik VPN tidak terhitung dua kali.
     mutating func sample() -> Throughput {
+        guard let reply = Self.reply() else { return Throughput() }
+        let total = reply.withUnsafeBytes(Self.totals)
+        return counter.rate(incoming: total.incoming, outgoing: total.outgoing)
+    }
+
+    /// Penghitung semua interface, langsung dari kernel.
+    static func reply() -> [UInt8]? {
         var mib: [Int32] = [CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST2, 0]
         var length = 0
-        guard sysctl(&mib, 6, nil, &length, nil, 0) == 0 else { return Throughput() }
+        guard sysctl(&mib, 6, nil, &length, nil, 0) == 0 else { return nil }
         length += 4096 // Ruang cadangan bila ada interface baru di antara dua panggilan.
         var buffer = [UInt8](repeating: 0, count: length)
-        guard sysctl(&mib, 6, &buffer, &length, nil, 0) == 0 else { return Throughput() }
+        guard sysctl(&mib, 6, &buffer, &length, nil, 0) == 0 else { return nil }
+        buffer.removeLast(buffer.count - length)
+        return buffer
+    }
 
-        var received: UInt64 = 0, sent: UInt64 = 0
-        buffer.withUnsafeBytes { raw in
-            var offset = 0
-            while offset + MemoryLayout<if_msghdr>.size <= length {
-                let header = raw.loadUnaligned(fromByteOffset: offset, as: if_msghdr.self)
-                guard header.ifm_msglen > 0 else { break }
-                if Int32(header.ifm_type) == RTM_IFINFO2, offset + MemoryLayout<if_msghdr2>.size <= length {
-                    let message = raw.loadUnaligned(fromByteOffset: offset, as: if_msghdr2.self)
-                    var name = [CChar](repeating: 0, count: Int(IF_NAMESIZE))
-                    if if_indextoname(UInt32(message.ifm_index), &name) != nil, String(cString: name).hasPrefix("en") {
-                        received += message.ifm_data.ifi_ibytes
-                        sent += message.ifm_data.ifi_obytes
-                    }
+    /// Hanya menghitung interface fisik (en0, en1, ...) agar trafik VPN tidak terhitung dua kali.
+    static func totals(in raw: UnsafeRawBufferPointer) -> (incoming: UInt64, outgoing: UInt64) {
+        var received: UInt64 = 0, sent: UInt64 = 0, offset = 0
+        while offset + MemoryLayout<if_msghdr>.size <= raw.count {
+            let header = raw.loadUnaligned(fromByteOffset: offset, as: if_msghdr.self)
+            guard header.ifm_msglen > 0 else { break }
+            let end = min(offset + Int(header.ifm_msglen), raw.count)
+            if Int32(header.ifm_type) == RTM_IFINFO2, offset + MemoryLayout<if_msghdr2>.size <= end {
+                let message = raw.loadUnaligned(fromByteOffset: offset, as: if_msghdr2.self)
+                if message.ifm_addrs & RTA_IFP != 0, isPhysical(raw[(offset + MemoryLayout<if_msghdr2>.size)..<end]) {
+                    received += message.ifm_data.ifi_ibytes
+                    sent += message.ifm_data.ifi_obytes
                 }
-                offset += Int(header.ifm_msglen)
             }
+            offset += Int(header.ifm_msglen)
         }
-        return counter.rate(incoming: received, outgoing: sent)
+        return (received, sent)
+    }
+
+    /// Namanya sudah ada di belakang setiap penghitung, dalam `sockaddr_dl`. Menanyakannya lagi lewat `if_indextoname`
+    /// berarti membaca seluruh daftar interface sekali untuk setiap interface.
+    private static func isPhysical(_ address: Slice<UnsafeRawBufferPointer>) -> Bool {
+        let bytes = UnsafeRawBufferPointer(rebasing: address), name = 8
+        guard bytes.count >= name, Int32(bytes[1]) == AF_LINK else { return false }
+        let length = Int(bytes[5])
+        return length >= 2 && name + length <= bytes.count && bytes[name] == UInt8(ascii: "e") && bytes[name + 1] == UInt8(ascii: "n")
     }
 }

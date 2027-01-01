@@ -43,7 +43,7 @@ Most system monitors give you numbers and leave you to find the cause. Tirta giv
 - ☕ **What keeps your Mac awake.** Apps that stop your Mac from sleeping are named.
 - 🔔 **Few notifications.** When memory is almost full, the Mac overheats, or one app stays busy for too long. Off until you turn them on.
 - 🌡️ **Temperature, fans, battery and power.** Shown only when your Mac reports them; click the battery to see its health. Tirta only reads; it never controls the fans.
-- 💧 **Your choice of menu bar.** Show CPU, memory, temperature, power, or just the icon.
+- 💧 **Your choice of menu bar.** Show CPU, memory, temperature, power, or just the icon. The number can change less often to save energy.
 - ⌨️ **Works without a mouse.** Every page has [its own keys](#keyboard), and VoiceOver can read it all. You can also bring up Tirta from any app with a shortcut you choose in Settings.
 - ⬇️ **News of new versions.** Tirta tells you and opens the download page. It never installs anything by itself.
 - 🌗 **Light and dark, Indonesian and English.** Follows your Mac, or choose in Settings.

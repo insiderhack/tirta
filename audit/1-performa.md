@@ -150,6 +150,26 @@ Tidak ada pembacaan yang perlu dipercepat:
 | Jaringan, suhu, GPU, disk, daya | 0,2-0,8 ms | - | setiap pembacaan |
 | CPU dan memori | 0,02 ms | - | setiap pembacaan |
 
+**Lanjutan, 1 Januari 2027.** Tabel di atas diukur di iMac Intel. Di MacBook Air M4, tiga pembacaan ternyata masih bisa dihemat:
+
+| Yang dibaca | Sebelum | Sesudah |
+| --- | --- | --- |
+| Jaringan | 2,2 ms, menanyakan nama 24 antarmuka satu per satu | sekitar 0,4 ms, namanya diambil dari jawaban yang sama |
+| Suhu, hanya Apple Silicon | 1,9 ms setiap pembacaan, 24 sensor | tiap 4 detik, kecuali saat merekam sesi |
+| Penyimpanan | 8,3 ms tiap 30 detik | tiap 5 menit, atau 30 detik selama dashboard atau panel menu bar terlihat |
+
+Dibandingkan dengan 0.5.2 di latar belakang tanpa jendela, pada waktu yang sama selama empat menit: CPU turun dari 1,03% menjadi 0,85% dari satu core, instruksinya turun 31%, dan daya prosesnya 12%. Di Mac Intel belum diukur.
+
+**Sisanya menu bar.** Di latar belakang, sekitar 0,6% dari satu core terpakai untuk menggambar ulang ikon dan angka di menu bar setiap kali berganti. Dengan menu bar dibekukan, Tirta hanya memakai 0,41%. Diukur di MacBook Air M4, versinya dijalankan bersamaan:
+
+| | Sebelum | Sesudah |
+| --- | --- | --- |
+| **Ikon saja**: digambar ulang hanya saat tinggi airnya berubah (tiga putaran) | 0,87% | 0,51% |
+| **Angkanya lebih jarang berganti**, pilihan baru yang mati secara bawaan (dua putaran) | 0,70% dan 0,96% | 0,55% dan 0,67% |
+
+- Sebagian besar biayanya milik macOS: tombol menu bar polos tanpa SwiftUI pun memakai 0,36% kalau gambarnya berganti tiap 2 detik.
+- Menggabungkan ikon dan angka menjadi satu gambar sudah dicoba dan tidak dipakai, karena tidak terbukti lebih hemat.
+
 - Fisika air di tangki hanya butuh 0,014 ms per gambar, dengan 40 gelembung.
 - Animasi berhenti total saat jendelanya tidak terlihat, lalu memorinya dilepas setelah satu menit.
 - Memorinya tidak bertambah selama diperiksa. Menyala semalaman dengan versi ini belum diuji.

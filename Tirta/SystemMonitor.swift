@@ -9,27 +9,24 @@ private actor Sampler {
     private var network = NetworkSampler()
     private var disk = DiskSampler()
     private var processes = ProcessSampler()
-    private let thermal = ThermalSampler()
+    private var thermal = ThermalSampler()
     private var power = PowerSampler()
-    private var storage = StorageUsage()
-    private var storageRead: ContinuousClock.Instant?
+    private var storage = Paced<StorageUsage>()
     private var awake: [AwakeKeeper] = []
     private var awakeRead: ContinuousClock.Instant?
 
-    func sample(includeProcesses: Bool) -> Snapshot {
-        // Kapasitas disk jarang berubah, cukup dibaca tiap 30 detik.
+    /// `isWatched` = ada yang sedang melihat dashboard atau panel menu bar.
+    func sample(includeProcesses: Bool, isWatched: Bool, isRecording: Bool) -> Snapshot {
+        // Menghitung ruang yang bisa dikosongkan macOS termasuk pembacaan termahal, padahal jarang berubah.
+        let room = storage.value(every: .seconds(isWatched ? 30 : 300), isGood: { $0.total > 0 }) { disk.storage() }
         let now = ContinuousClock.now
-        if storageRead.map({ now - $0 > .seconds(30) }) ?? true {
-            storage = disk.storage()
-            storageRead = now
-        }
         // Hanya untuk dashboard, dan tidak berubah tiap detik.
         if includeProcesses, awakeRead.map({ now - $0 > .seconds(15) }) ?? true {
             awake = AwakeSampler.sample()
             awakeRead = now
         }
         return Snapshot(cpu: cpu.sample(), memory: memory.sample(), gpu: gpu.sample(),
-                        network: network.sample(), disk: disk.sample(), storage: storage, thermal: thermal.sample(),
+                        network: network.sample(), disk: disk.sample(), storage: room, thermal: thermal.sample(isPrecise: isRecording),
                         power: power.sample(), awake: awake,
                         apps: includeProcesses ? processes.sample() : nil)
     }
@@ -125,7 +122,8 @@ struct Frame {
 
 /// Tetes air dan angka di menu bar.
 struct MenuBarReading: Equatable {
-    /// Isi tetesnya, dalam persen.
+    /// Isi tetesnya dalam persen, sudah dibulatkan ke tingkat yang digambar. Kalau tidak, "Ikon saja" ikut digambar ulang
+    /// setiap kali angkanya berubah, padahal tetesnya tetap sama.
     var level = 0
     var text: String? = "0%"
     var name = "CPU"
@@ -134,17 +132,17 @@ struct MenuBarReading: Equatable {
     /// Sensor yang tidak ada di Mac ini diganti CPU.
     init(_ now: Snapshot, _ item: Preferences.MenuBarItem) {
         let cpu = Int((now.cpu.total * 100).rounded())
-        (level, text) = (cpu, "\(cpu)%")
+        (level, text) = (MenuBarIcon.step(cpu) * 10, "\(cpu)%")
         switch item {
         case .cpu: break
         case .icon: text = nil
         case .memory:
-            level = Int((now.memory.fraction * 100).rounded())
-            (text, name) = ("\(level)%", say("Memori", "Memory"))
+            let used = Int((now.memory.fraction * 100).rounded())
+            (level, text, name) = (MenuBarIcon.step(used) * 10, "\(used)%", say("Memori", "Memory"))
         case .heat:
             guard let celsius = now.thermal.celsius else { return }
-            level = Int(celsius.rounded())
-            (text, name) = ("\(level)°", say("Suhu", "Temperature"))
+            let heat = Int(celsius.rounded())
+            (level, text, name) = (MenuBarIcon.step(heat) * 10, "\(heat)°", say("Suhu", "Temperature"))
         case .power:
             // Daya tidak punya batas penuh, jadi tetesnya tetap mengikuti CPU.
             guard let watts = now.power.watts else { return }
@@ -212,6 +210,10 @@ final class SystemMonitor {
     @ObservationIgnored private var isDark = false
     /// Jeda pembacaan selama layarnya mati. Setiap catatan riwayat tetap mewakili 10 detik.
     private static let darkPace = 5.0
+    /// Jeda angka menu bar kalau pengguna memilih yang lebih jarang.
+    static let slowMenuBar = 4.0
+    /// Kapan angka di menu bar terakhir diperbarui.
+    @ObservationIgnored private var menuBarShown: ContinuousClock.Instant?
     /// Bagian pembacaan yang belum masuk grafik, karena jedanya tidak selalu kelipatan `interval`.
     @ObservationIgnored private var owed = 0.0
     /// Rekaman mencatat puncaknya, jadi selama merekam jedanya tidak pernah berubah.
@@ -327,9 +329,15 @@ final class SystemMonitor {
         if let chart, replay?.moment == nil, chart.place(frame, isPast: false) == nil { self.chart = nil }
     }
 
-    /// Dipanggil tiap pembacaan, dan segera setelah pilihannya diganti di Pengaturan.
-    func updateMenuBar() {
-        let reading = MenuBarReading(buffer.now, Preferences.shared.menuBar)
+    /// Dipanggil tiap pembacaan (`isRoutine`), dan segera setelah pilihannya diganti di Pengaturan atau layarnya menyala.
+    /// Menggambar ulang menu bar lebih mahal daripada membaca semua sensor, jadi pengguna bisa memilih yang lebih jarang.
+    func updateMenuBar(isRoutine: Bool = false, at now: ContinuousClock.Instant = .now) {
+        let preferences = Preferences.shared
+        // Setengah detik lebih awal, karena jarak antarpembacaan tidak pernah tepat.
+        if isRoutine, preferences.slowsMenuBar, preferences.menuBar != .icon, let menuBarShown,
+           now - menuBarShown < .seconds(Self.slowMenuBar - 0.5) { return }
+        menuBarShown = buffer.isReady ? now : nil
+        let reading = MenuBarReading(buffer.now, preferences.menuBar)
         if reading != menuBar { menuBar = reading }
     }
 
@@ -398,7 +406,7 @@ final class SystemMonitor {
         // Saat tidak ada yang melihat, daftar aplikasi cukup dibaca sekali per catatan riwayat.
         let keeps = Preferences.shared.keepsHistory, isWatching = keeps || Preferences.shared.keepsWeek || Preferences.shared.notifiesBusy || Sessions.shared.began != nil
         let closing = isWatching && recorder.isDue(interval: pace)
-        let snapshot = await sampler.sample(includeProcesses: isWatched || closing)
+        let snapshot = await sampler.sample(includeProcesses: isWatched || closing, isWatched: isWatched, isRecording: Sessions.shared.began != nil)
         guard !Task.isCancelled else { return }
         Sessions.shared.add(snapshot)
         if isWatching, let (moment, apps) = recorder.add(snapshot, .now, closing: closing) {
@@ -417,7 +425,7 @@ final class SystemMonitor {
         owed = max(owed - Double(Int(owed)), 0)
         if !Preferences.shared.keepsHistory { buffer.rise = nil }
         Alerts.shared.check(snapshot, buffer.list.apps)
-        if !isDark { updateMenuBar() }
+        if !isDark { updateMenuBar(isRoutine: true) }
         if reportsHeat != (snapshot.thermal.celsius != nil) { reportsHeat.toggle() }
         if reportsGPU != (snapshot.gpu != nil) { reportsGPU.toggle() }
         if reportsPower != (snapshot.power.watts != nil) { reportsPower.toggle() }

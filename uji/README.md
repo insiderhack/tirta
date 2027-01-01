@@ -22,6 +22,7 @@ uji/gambar.sh            # membuat ulang gambar README
 | `tombol` | Setiap tombol ditemukan lewat susunan aksesibilitasnya, lalu diklik |
 | `gerak` | Laju gambar jendela mini, hapus semua catatan, dan urungkan saran |
 | `layar-mati` | Pembacaan yang lebih jarang selama layarnya mati. Layar Mac tidak ikut dimatikan |
+| `sensor` | Pembacaan yang dijarangkan tetap benar, dan penghitung jaringan tahan terhadap jawaban yang aneh |
 
 - **Layarnya harus menyala dan tidak terkunci.** Jendela ujinya tembus pandang, tetapi sesekali menjadi jendela aktif, jadi ketikan Anda bisa terputus sebentar.
 - **Kalau semua "ada tombol …" gagal,** izinkan Terminal di **System Settings → Privacy & Security → Accessibility**, lalu ulangi.

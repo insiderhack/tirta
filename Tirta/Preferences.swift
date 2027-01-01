@@ -86,6 +86,8 @@ final class Preferences {
     var hasLargeText: Bool { didSet { UserDefaults.standard.set(hasLargeText, forKey: "hasLargeText") } }
 
     var menuBar: MenuBarItem { didSet { UserDefaults.standard.set(menuBar.rawValue, forKey: "menuBar") } }
+    /// Angkanya berganti paling sering tiap `SystemMonitor.slowMenuBar`, bukan di setiap pembacaan.
+    var slowsMenuBar: Bool { didSet { UserDefaults.standard.set(slowsMenuBar, forKey: "slowsMenuBar") } }
 
     /// Satu-satunya hal yang membuat Tirta memakai internet.
     var checksUpdates: Bool {
@@ -100,6 +102,7 @@ final class Preferences {
         language = saved("language") ?? .system
         look = saved("look") ?? .system
         menuBar = saved("menuBar") ?? .cpu
+        slowsMenuBar = UserDefaults.standard.bool(forKey: "slowsMenuBar")
         hasLargeText = UserDefaults.standard.bool(forKey: "hasLargeText")
         // Sampai 0.3.0 isinya hanya satu, disimpan di "miniItem".
         let items = UserDefaults.standard.stringArray(forKey: "miniItems")?.compactMap(MiniItem.init) ?? []
