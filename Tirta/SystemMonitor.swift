@@ -9,27 +9,24 @@ private actor Sampler {
     private var network = NetworkSampler()
     private var disk = DiskSampler()
     private var processes = ProcessSampler()
-    private let thermal = ThermalSampler()
+    private var thermal = ThermalSampler()
     private var power = PowerSampler()
-    private var storage = StorageUsage()
-    private var storageRead: ContinuousClock.Instant?
+    private var storage = Paced<StorageUsage>()
     private var awake: [AwakeKeeper] = []
     private var awakeRead: ContinuousClock.Instant?
 
-    func sample(includeProcesses: Bool) -> Snapshot {
-        // Kapasitas disk jarang berubah, cukup dibaca tiap 30 detik.
+    /// `isWatched` = ada yang sedang melihat dashboard atau panel menu bar.
+    func sample(includeProcesses: Bool, isWatched: Bool, isRecording: Bool) -> Snapshot {
+        // Menghitung ruang yang bisa dikosongkan macOS termasuk pembacaan termahal, padahal jarang berubah.
+        let room = storage.value(every: .seconds(isWatched ? 30 : 300), isGood: { $0.total > 0 }) { disk.storage() }
         let now = ContinuousClock.now
-        if storageRead.map({ now - $0 > .seconds(30) }) ?? true {
-            storage = disk.storage()
-            storageRead = now
-        }
         // Hanya untuk dashboard, dan tidak berubah tiap detik.
         if includeProcesses, awakeRead.map({ now - $0 > .seconds(15) }) ?? true {
             awake = AwakeSampler.sample()
             awakeRead = now
         }
         return Snapshot(cpu: cpu.sample(), memory: memory.sample(), gpu: gpu.sample(),
-                        network: network.sample(), disk: disk.sample(), storage: storage, thermal: thermal.sample(),
+                        network: network.sample(), disk: disk.sample(), storage: room, thermal: thermal.sample(isPrecise: isRecording),
                         power: power.sample(), awake: awake,
                         apps: includeProcesses ? processes.sample() : nil)
     }
@@ -398,7 +395,7 @@ final class SystemMonitor {
         // Saat tidak ada yang melihat, daftar aplikasi cukup dibaca sekali per catatan riwayat.
         let keeps = Preferences.shared.keepsHistory, isWatching = keeps || Preferences.shared.keepsWeek || Preferences.shared.notifiesBusy || Sessions.shared.began != nil
         let closing = isWatching && recorder.isDue(interval: pace)
-        let snapshot = await sampler.sample(includeProcesses: isWatched || closing)
+        let snapshot = await sampler.sample(includeProcesses: isWatched || closing, isWatched: isWatched, isRecording: Sessions.shared.began != nil)
         guard !Task.isCancelled else { return }
         Sessions.shared.add(snapshot)
         if isWatching, let (moment, apps) = recorder.add(snapshot, .now, closing: closing) {

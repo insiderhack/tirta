@@ -8,6 +8,9 @@ import IOKit
 struct ThermalSampler {
     private let smc = SMC()
     private let chip = ChipSensors()
+    private var chipHeat = Paced<[Double]>()
+    /// Chip Apple Silicon punya puluhan sensor, dan masing-masing ditanyakan sendiri ke macOS.
+    private static let chipPace = Duration.seconds(4)
     private let temperatureKeys: [String]
     private let fanCount: Int
 
@@ -18,8 +21,14 @@ struct ThermalSampler {
         fanCount = min(Int(smc?.value("FNum") ?? 0), 8)
     }
 
-    func sample() -> ThermalState {
-        let candidates = chip?.temperatures() ?? temperatureKeys.compactMap { smc?.value($0) }
+    /// `isPrecise` = suhu chipnya dibaca sekarang juga, untuk rekaman yang mencatat puncaknya.
+    mutating func sample(isPrecise: Bool) -> ThermalState {
+        let candidates: [Double]
+        if let chip {
+            candidates = chipHeat.value(every: isPrecise ? .zero : Self.chipPace, isGood: { !$0.isEmpty }) { chip.temperatures() }
+        } else {
+            candidates = temperatureKeys.compactMap { smc?.value($0) }
+        }
         let fans = (0..<fanCount).compactMap { index -> ThermalState.Fan? in
             guard let speed = smc?.value("F\(index)Ac"), (0..<20_000).contains(speed) else { return nil }
             return .init(speed: speed, maximum: smc?.value("F\(index)Mx") ?? 0)

@@ -4,7 +4,7 @@
 #   uji/uji.sh klik panah   hanya yang disebut
 cd ${0:A:h}
 source bantu/pustaka.sh
-LOGIKA=(catatan minggu saran jendela-mini panah)
+LOGIKA=(catatan minggu saran jendela-mini panah sensor)
 BERGANTIAN=(klik tombol)
 BERWAKTU=(gerak layar-mati)
 for n in $@; do [[ -d kasus/$n ]] || { print "Tidak ada uji bernama $n. Yang ada: $LOGIKA $BERGANTIAN $BERWAKTU"; exit 2 }; done
