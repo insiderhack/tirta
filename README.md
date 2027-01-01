@@ -48,7 +48,7 @@ Kebanyakan monitor sistem memberi Anda angka, lalu Anda sendiri yang mencari pen
 - 🔢 **Angka yang terisi air.** Tinggi air di dalam angka mengikuti nilainya.
 - 🎯 **Klik untuk menyorot.** Pilih satu aplikasi untuk melihat jejaknya di CPU dan memori sekaligus, atau **Aplikasi lain** untuk melihat semua isinya.
 - 🗣️ **Indonesia dan Inggris.** Mengikuti bahasa Mac, atau pilih sendiri di Pengaturan.
-- 💧 **Menu bar sesuai pilihan.** Tampilkan CPU, memori, suhu, daya, atau ikonnya saja.
+- 💧 **Menu bar sesuai pilihan.** Tampilkan CPU, memori, suhu, daya, atau ikonnya saja. Angkanya bisa dibuat lebih jarang berganti supaya lebih hemat.
 - ⌨️ **Bisa tanpa tetikus.** Semua halaman punya [tombolnya sendiri](#keyboard), dan isinya terbaca oleh VoiceOver. Tirta juga bisa dimunculkan dari aplikasi mana pun dengan pintasan pilihan Anda.
 - ⬇️ **Kabar versi baru.** Tirta memberi tahu dan membukakan halaman unduhannya. Tidak memasang apa pun sendiri.
 - 🌗 **Terang dan gelap.** Mengikuti tampilan macOS atau pilihan Anda, dengan warna utama yang diuji untuk buta warna.

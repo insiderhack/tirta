@@ -71,6 +71,14 @@ struct SettingsView: View {
                     Text(say("Ikon saja", "Icon only")).tag(Preferences.MenuBarItem.icon)
                 }
                 .onChange(of: preferences.menuBar) { monitor.updateMenuBar() }
+                // Ikonnya sudah jarang berganti, dan jeda 5 detik sudah lebih panjang.
+                if preferences.menuBar != .icon, monitor.interval < SystemMonitor.slowMenuBar {
+                    Toggle(isOn: $preferences.slowsMenuBar) {
+                        Text(say("Angkanya lebih jarang berganti", "Change the number less often"))
+                        Text(say("Paling sering tiap 4 detik, supaya Tirta lebih hemat di latar belakang.", "At most every 4 seconds, so Tirta uses less in the background."))
+                    }
+                    .onChange(of: preferences.slowsMenuBar) { monitor.updateMenuBar() }
+                }
             }
             Section {
                 Picker(say("Perbarui tiap", "Update every"), selection: Bindable(monitor).interval) {

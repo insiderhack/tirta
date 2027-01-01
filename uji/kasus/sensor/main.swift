@@ -71,4 +71,28 @@ if satu != nil {
     cek("suhu: saat merekam dibaca setiap kali", berubah)
 }
 #endif
+
+// --- Menu bar: setiap perubahan membuat macOS menggambar ulang tombolnya, jadi yang tidak terlihat bedanya tidak boleh berubah.
+func menu(_ cpu: Double, _ isi: Preferences.MenuBarItem) -> MenuBarReading { var s = Snapshot(); s.cpu.total = cpu; return MenuBarReading(s, isi) }
+cek("menu bar, ikon saja: diam selama tetesnya sama", menu(0.21, .icon) == menu(0.29, .icon) && menu(0.29, .icon) != menu(0.31, .icon))
+cek("menu bar, CPU: angkanya tetap tepat", menu(0.21, .cpu).text == "21%" && menu(0.22, .cpu).text == "22%")
+MainActor.assumeIsolated {
+    bekuUji = true
+    let m = SystemMonitor(), pilihan = Preferences.shared, awal = ContinuousClock.now
+    pilihan.menuBar = .cpu
+    /// Satu pembacaan pada detik itu, lalu tulisan yang tampil di menu bar.
+    @MainActor func baca(_ detik: Double, _ cpu: Double) -> String? { var s = Snapshot(); s.cpu.total = cpu; m.buffer.append(s); m.updateMenuBar(isRoutine: true, at: awal + .seconds(detik)); return m.menuBar.text }
+    cek("menu bar: bawaannya mengikuti setiap pembacaan", !pilihan.slowsMenuBar && baca(0, 0) == "0%" && baca(2, 0.2) == "20%" && baca(4, 0.3) == "30%")
+    pilihan.slowsMenuBar = true
+    cek("menu bar jarang: pembacaan berikutnya dilewati", baca(6, 0.4) == "30%")
+    cek("menu bar jarang: berganti setelah 4 detik", baca(8, 0.5) == "50%" && baca(10, 0.6) == "50%" && baca(12, 0.7) == "70%")
+    var s = Snapshot(); s.cpu.total = 0.9; m.buffer.append(s); m.updateMenuBar()
+    cek("menu bar jarang: layar menyala atau pilihan diganti langsung diperbarui", m.menuBar.text == "90%")
+    pilihan.menuBar = .icon
+    cek("menu bar jarang: ikon saja tidak ikut ditahan", baca(12.1, 0.05) == nil && m.menuBar.level == 10)
+    pilihan.menuBar = .cpu
+    // Pembacaan pertama selalu 0% karena CPU butuh pembanding, jadi tidak boleh bertahan 4 detik.
+    m.buffer = Frame()
+    cek("menu bar jarang: 0% saat baru dibuka tidak ditahan", baca(20, 0) == "0%" && baca(22, 0.2) == "20%" && baca(24, 0.3) == "20%")
+}
 selesai()

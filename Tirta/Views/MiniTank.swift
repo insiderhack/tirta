@@ -130,9 +130,11 @@ final class MiniTankView: NSView {
 enum MenuBarIcon {
     @MainActor private static var cache: [Int: NSImage] = [:]
 
+    /// Sepuluh tingkat cukup untuk ukuran sekecil ini.
+    static func step(_ percent: Int) -> Int { min(max(Int((Double(percent) / 10).rounded(.up)), 0), 10) }
+
     @MainActor static func image(level percent: Int) -> NSImage {
-        // Sepuluh tingkat cukup untuk ukuran sekecil ini.
-        let step = min(max(Int((Double(percent) / 10).rounded(.up)), 0), 10)
+        let step = step(percent)
         if let hit = cache[step] { return hit }
         let image = NSImage(size: NSSize(width: 14, height: 17), flipped: false) { _ in
             let shell = drop(center: NSPoint(x: 7, y: 6.6), radius: 5.2, tip: 15.9)
