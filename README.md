@@ -140,7 +140,10 @@ Klik grafiknya juga menahan keterangannya. Selama ada yang ditahan, ← → meng
 
 Butuh macOS 14 atau lebih baru, Intel maupun Apple Silicon.
 
-1. Unduh file `Tirta-….zip` dari [halaman rilis](https://github.com/insiderhack/tirta/releases), lalu buka zip-nya.
+1. Dari [halaman rilis](https://github.com/insiderhack/tirta/releases), unduh file yang cocok dengan Mac Anda, lalu buka zip-nya. Chip Mac Anda tertulis di menu Apple → **About This Mac**.
+   - **Apple Silicon** (M1 atau lebih baru): `Tirta-…-AppleSilicon.zip`
+   - **Intel**: `Tirta-…-Intel.zip`
+   - Sampai 0.5.1 filenya hanya satu, dan cocok untuk keduanya.
 2. Pindahkan **Tirta** ke folder **Applications**.
 3. Buka Tirta. macOS akan memblokirnya, karena app ini belum disahkan (notarisasi) oleh Apple.
 4. Buka **System Settings → Privacy & Security**, gulir ke bawah, lalu klik **Open Anyway** di sebelah nama Tirta. Ini perlu sekali untuk setiap versi, jadi juga setelah memperbarui.

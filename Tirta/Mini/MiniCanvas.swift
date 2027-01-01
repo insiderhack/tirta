@@ -102,10 +102,10 @@ final class MiniRenderer: NSObject, SceneRenderer {
 
         turns.wait()
         turn = (turn + 1) % buffers.count
-        let count = sketch.vertices.count, bytes = count * MemoryLayout<Sketch.Vertex>.stride
+        let count = sketch.count, bytes = count * MemoryLayout<Sketch.Vertex>.stride
         if (buffers[turn]?.length ?? 0) < bytes { buffers[turn] = device.makeBuffer(length: bytes * 5 / 4, options: .storageModeShared) }
         guard let buffer = buffers[turn], let layer = smoothing(drawable.texture), let commands = queue.makeCommandBuffer() else { turns.signal(); return }
-        sketch.vertices.withUnsafeBytes { buffer.contents().copyMemory(from: $0.baseAddress!, byteCount: bytes) }
+        sketch.copy(to: buffer.contents())
         let pass = MTLRenderPassDescriptor(), target = pass.colorAttachments[0]!
         (target.texture, target.resolveTexture) = (layer, drawable.texture)
         (target.loadAction, target.storeAction) = (.clear, .multisampleResolve)

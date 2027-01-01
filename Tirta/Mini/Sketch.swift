@@ -5,51 +5,85 @@ struct Sketch {
     typealias Paint = SIMD4<Float>
     typealias Point = SIMD2<Float>
 
+    /// Warna yang sudah dikali transparansinya, jadi bisa langsung ditumpuk.
+    typealias Ink = SIMD4<UInt8>
+
+    /// Letak, warna, lalu empat byte kosong. Disimpan sebagai satu nilai supaya ditulis ke memori dalam satu langkah;
+    /// susunannya harus sama dengan `Vertex` di kode Metal.
     struct Vertex {
-        var at: Point
-        /// Sudah dikali transparansinya, jadi bisa langsung ditumpuk.
-        var color: SIMD4<UInt8>
+        private let whole: SIMD4<UInt32>
+        var at: Point { unsafeBitCast(whole.lowHalf, to: Point.self) }
+        var color: Ink { unsafeBitCast(whole.z, to: Ink.self) }
+        @inline(__always) init(at: Point, color: Ink) { whole = SIMD4(lowHalf: unsafeBitCast(at, to: SIMD2<UInt32>.self), highHalf: SIMD2(unsafeBitCast(color, to: UInt32.self), 0)) }
     }
 
-    private(set) var vertices: [Vertex] = []
+    /// Tempat semua titik. Hanya `count` yang pertama terpakai; sisanya dipakai lagi oleh gambar berikutnya.
+    private var store: [Vertex] = []
+    private(set) var count = 0
+    var vertices: ArraySlice<Vertex> { store[..<count] }
 
-    init() { vertices.reserveCapacity(16_000) }
-    mutating func clear() { vertices.removeAll(keepingCapacity: true) }
-    mutating func add(_ other: Sketch) { vertices.append(contentsOf: other.vertices) }
-
-    private static func ink(_ paint: Paint) -> SIMD4<UInt8> {
-        let alpha = min(max(paint.w, 0), 1)
-        // Diubah satu per satu, karena konversi sekaligus milik SIMD jauh lebih lambat.
-        func byte(_ value: Float) -> UInt8 { UInt8(min(max(value * alpha, 0), 1) * 255 + 0.5) }
-        return SIMD4(byte(paint.x), byte(paint.y), byte(paint.z), byte(1))
-    }
-
-    private mutating func triangle(_ a: Vertex, _ b: Vertex, _ c: Vertex) {
-        vertices.append(a)
-        vertices.append(b)
-        vertices.append(c)
-    }
-
-    /// Bidang di antara dua garis yang titiknya berpasangan. Warnanya boleh berbeda di tiap titik dan memudar ke `lower`.
-    mutating func band(_ upper: [Point], _ lower: [Point], _ paint: (Int) -> Paint, fadingTo end: ((Int) -> Paint)? = nil) {
-        guard upper.count > 1 else { return }
-        var ink = Self.ink(paint(0)), low = end.map { Self.ink($0(0)) } ?? ink
-        for index in 1..<upper.count {
-            let next = Self.ink(paint(index)), nextLow = end.map { Self.ink($0(index)) } ?? next
-            let a = Vertex(at: upper[index - 1], color: ink), b = Vertex(at: upper[index], color: next)
-            let c = Vertex(at: lower[index - 1], color: low), d = Vertex(at: lower[index], color: nextLow)
-            triangle(a, b, c)
-            triangle(b, d, c)
-            (ink, low) = (next, nextLow)
+    mutating func clear() { count = 0 }
+    mutating func add(_ other: Sketch) {
+        write(other.count) { spot in
+            other.store.withUnsafeBufferPointer { if let first = $0.baseAddress { spot.update(from: first, count: other.count) } }
         }
+    }
+    /// Menyalin semua titiknya ke memori milik GPU.
+    func copy(to place: UnsafeMutableRawPointer) {
+        store.withUnsafeBytes { if let first = $0.baseAddress { place.copyMemory(from: first, byteCount: count * MemoryLayout<Vertex>.stride) } }
+    }
+
+    /// Menyediakan tempat sekali untuk seluruh bentuk, lalu titiknya ditulis langsung. Jendela mini menggambar belasan ribu
+    /// titik setiap kali, jadi menambahkannya satu per satu dulu memakan lebih banyak CPU daripada menghitung airnya.
+    /// `fill` wajib mengisi tepat `more` titik.
+    @inline(__always) private mutating func write(_ more: Int, _ fill: (UnsafeMutablePointer<Vertex>) -> Void) {
+        guard more > 0 else { return }
+        let need = count + more
+        if need > store.count {
+            store.append(contentsOf: repeatElement(Vertex(at: .zero, color: .zero), count: max(need * 2, 1024) - store.count))
+        }
+        store.withUnsafeMutableBufferPointer { fill($0.baseAddress! + count) }
+        count = need
+    }
+
+    @inline(__always) static func ink(_ paint: Paint) -> Ink {
+        let alpha = min(max(paint.w, 0), 1), full = Paint(paint.x, paint.y, paint.z, 1) * alpha
+        // `simd_int` satu instruksi di kedua jenis chip; konversi SIMD milik Swift jauh lebih lambat.
+        let whole = simd_int(simd_min(simd_max(full, Paint(repeating: 0)), Paint(repeating: 1)) * 255 + 0.5)
+        return Ink(UInt8(truncatingIfNeeded: whole.x), UInt8(truncatingIfNeeded: whole.y), UInt8(truncatingIfNeeded: whole.z), UInt8(truncatingIfNeeded: whole.w))
+    }
+
+    @inline(__always) private static func triangle(_ spot: UnsafeMutablePointer<Vertex>, _ a: Vertex, _ b: Vertex, _ c: Vertex) {
+        (spot[0], spot[1], spot[2]) = (a, b, c)
+    }
+
+    /// Bidang di antara dua garis yang titiknya berpasangan. Warnanya boleh berbeda di tiap titik dan memudar ke `end`.
+    @inline(__always) mutating func band(_ points: Int, _ upper: (Int) -> Point, _ lower: (Int) -> Point, _ ink: (Int) -> Ink, fadingTo end: (Int) -> Ink) {
+        write((points - 1) * 6) { spot in
+            var a = Vertex(at: upper(0), color: ink(0)), c = Vertex(at: lower(0), color: end(0))
+            for index in 1..<points {
+                let b = Vertex(at: upper(index), color: ink(index)), d = Vertex(at: lower(index), color: end(index))
+                Self.triangle(spot + (index - 1) * 6, a, b, c)
+                Self.triangle(spot + (index - 1) * 6 + 3, b, d, c)
+                (a, c) = (b, d)
+            }
+        }
+    }
+
+    @inline(__always) mutating func band(_ points: Int, _ upper: (Int) -> Point, _ lower: (Int) -> Point, _ ink: (Int) -> Ink) {
+        band(points, upper, lower, ink, fadingTo: ink)
     }
 
     mutating func band(_ upper: [Point], _ lower: [Point], _ paint: Paint) {
         let ink = Self.ink(paint)
-        for index in 1..<max(upper.count, 1) {
-            let b = Vertex(at: upper[index], color: ink), c = Vertex(at: lower[index - 1], color: ink)
-            triangle(Vertex(at: upper[index - 1], color: ink), b, c)
-            triangle(b, Vertex(at: lower[index], color: ink), c)
+        write((upper.count - 1) * 6) { spot in
+            var a = Vertex(at: upper[0], color: ink), c = Vertex(at: lower[0], color: ink)
+            for index in 1..<upper.count {
+                let b = Vertex(at: upper[index], color: ink), d = Vertex(at: lower[index], color: ink)
+                Self.triangle(spot + (index - 1) * 6, a, b, c)
+                Self.triangle(spot + (index - 1) * 6 + 3, b, d, c)
+                (a, c) = (b, d)
+            }
         }
     }
 
@@ -57,22 +91,28 @@ struct Sketch {
     mutating func strand(_ a: Point, _ thickA: Float, _ paintA: Paint, _ b: Point, _ thickB: Float, _ paintB: Paint) {
         let one = Self.ink(paintA), two = Self.ink(paintB)
         let right = Vertex(at: Point(b.x, b.y - thickB), color: two), low = Vertex(at: Point(a.x, a.y + thickA), color: one)
-        triangle(Vertex(at: Point(a.x, a.y - thickA), color: one), right, low)
-        triangle(right, Vertex(at: Point(b.x, b.y + thickB), color: two), low)
+        write(6) {
+            Self.triangle($0, Vertex(at: Point(a.x, a.y - thickA), color: one), right, low)
+            Self.triangle($0 + 3, right, Vertex(at: Point(b.x, b.y + thickB), color: two), low)
+        }
     }
 
     mutating func box(_ x: Float, _ y: Float, _ width: Float, _ height: Float, _ paint: Paint) {
         guard width > 0, height > 0 else { return }
         let ink = Self.ink(paint), b = Vertex(at: Point(x + width, y), color: ink), c = Vertex(at: Point(x, y + height), color: ink)
-        triangle(Vertex(at: Point(x, y), color: ink), b, c)
-        triangle(b, Vertex(at: Point(x + width, y + height), color: ink), c)
+        write(6) {
+            Self.triangle($0, Vertex(at: Point(x, y), color: ink), b, c)
+            Self.triangle($0 + 3, b, Vertex(at: Point(x + width, y + height), color: ink), c)
+        }
     }
 
     /// Bentuk cembung.
     mutating func shape(_ points: [Point], _ paint: Paint) {
         let ink = Self.ink(paint)
-        for index in 2..<points.count {
-            triangle(Vertex(at: points[0], color: ink), Vertex(at: points[index - 1], color: ink), Vertex(at: points[index], color: ink))
+        write((points.count - 2) * 3) { spot in
+            for index in 2..<points.count {
+                Self.triangle(spot + (index - 2) * 3, Vertex(at: points[0], color: ink), Vertex(at: points[index - 1], color: ink), Vertex(at: points[index], color: ink))
+            }
         }
     }
 
@@ -102,12 +142,14 @@ struct Sketch {
 
     mutating func disc(_ center: Point, _ radius: Point, _ paint: Paint, edge: Paint? = nil, sides: Int = 14) {
         let middle = Vertex(at: center, color: Self.ink(paint)), rim = Self.ink(edge ?? paint)
-        var last = Vertex(at: center + Point(radius.x, 0), color: rim)
-        for index in 1...sides {
-            let angle = Float(index) / Float(sides) * 2 * .pi
-            let next = Vertex(at: center + Point(cos(angle), sin(angle)) * radius, color: rim)
-            triangle(middle, last, next)
-            last = next
+        write(sides * 3) { spot in
+            var last = Vertex(at: center + Point(radius.x, 0), color: rim)
+            for index in 1...sides {
+                let angle = Float(index) / Float(sides) * 2 * .pi
+                let next = Vertex(at: center + Point(cos(angle), sin(angle)) * radius, color: rim)
+                Self.triangle(spot + (index - 1) * 3, middle, last, next)
+                last = next
+            }
         }
     }
 
@@ -122,12 +164,14 @@ struct Sketch {
     mutating func ring(_ center: Point, _ radius: Float, _ width: Float, _ paint: Paint) {
         let ink = Self.ink(paint)
         func rim(_ way: Point, _ size: Float) -> Vertex { Vertex(at: center + way * size, color: ink) }
-        var last = Self.compass[11]
-        for way in Self.compass {
-            let a = rim(last, radius + width / 2), b = rim(way, radius + width / 2), c = rim(last, radius - width / 2)
-            triangle(a, b, c)
-            triangle(b, rim(way, radius - width / 2), c)
-            last = way
+        write(Self.compass.count * 6) { spot in
+            var last = Self.compass[11]
+            for (index, way) in Self.compass.enumerated() {
+                let a = rim(last, radius + width / 2), b = rim(way, radius + width / 2), c = rim(last, radius - width / 2)
+                Self.triangle(spot + index * 6, a, b, c)
+                Self.triangle(spot + index * 6 + 3, b, rim(way, radius - width / 2), c)
+                last = way
+            }
         }
     }
 
